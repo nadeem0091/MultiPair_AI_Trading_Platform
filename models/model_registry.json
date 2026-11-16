@@ -1,0 +1,54 @@
+{
+  "active_version": "v1.4.0-auto-AUDUSD",
+  "history": [
+    {
+      "version": "v1.0.0-baseline",
+      "timestamp_utc": "2026-11-16T09:58:16.494655+00:00",
+      "status": "DEPLOYED_CHAMPION",
+      "notes": "Initial baseline 60-strategy genome configuration",
+      "per_symbol_overrides": {}
+    },
+    {
+      "version": "v1.2.0-auto-EURUSD",
+      "timestamp_utc": "2026-11-16T09:58:22.947079+00:00",
+      "symbol": "EURUSD",
+      "status": "PROMOTED_CHALLENGER",
+      "old_champion_net_r": 11.0,
+      "new_challenger_net_r": 12.0,
+      "promoted_params": {
+        "sl_buffer_atr": 0.2,
+        "vol_Ratio_threshold": 1.15,
+        "adx_trend_threshold": 25.0,
+        "rr_ratio": 3.0
+      }
+    },
+    {
+      "version": "v1.3.0-auto-GBPUSD",
+      "timestamp_utc": "2026-11-16T09:58:29.228431+00:00",
+      "symbol": "GBPUSD",
+      "status": "PROMOTED_CHALLENGER",
+      "old_champion_net_r": 3.0,
+      "new_challenger_net_r": 13.0,
+      "promoted_params": {
+        "sl_buffer_atr": 0.15,
+        "vol_Ratio_threshold": 1.05,
+        "adx_trend_threshold": 22.0,
+        "rr_ratio": 2.5
+      }
+    },
+    {
+      "version": "v1.4.0-auto-AUDUSD",
+      "timestamp_utc": "2026-11-16T09:58:55.590841+00:00",
+      "symbol": "AUDUSD",
+      "status": "PROMOTED_CHALLENGER",
+      "old_champion_net_r": 3.0,
+      "new_challenger_net_r": 5.0,
+      "promoted_params": {
+        "sl_buffer_atr": 0.25,
+        "vol_Ratio_threshold": 1.2,
+        "adx_trend_threshold": 28.0,
+        "rr_ratio": 3.0
+      }
+    }
+  ]
+}

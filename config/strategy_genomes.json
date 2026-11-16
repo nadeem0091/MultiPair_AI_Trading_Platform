@@ -1,0 +1,70 @@
+{
+  "version": "4.0.0",
+  "majority_consensus_rules": {
+    "min_winning_votes": 1,
+    "min_vote_margin": 1,
+    "original_sl_selection": "SAFEST_STRUCTURAL_SWING",
+    "skip_on_tie": true
+  },
+  "asset_class_defaults": {
+    "FOREX_MAJOR": {
+      "sl_buffer_atr": 0.15,
+      "min_sl_pips": 3.0,
+      "max_sl_pips": 65.0,
+      "rr_ratio": 3.0,
+      "vol_Ratio_threshold": 1.05,
+      "adx_trend_threshold": 23.0,
+      "equi_square_min": 0.12,
+      "equi_square_max": 0.3
+    },
+    "FOREX_CROSS": {
+      "sl_buffer_atr": 0.2,
+      "min_sl_pips": 4.5,
+      "max_sl_pips": 90.0,
+      "rr_ratio": 3.0,
+      "vol_Ratio_threshold": 1.1,
+      "adx_trend_threshold": 25.0,
+      "equi_square_min": 0.14,
+      "equi_square_max": 0.32
+    },
+    "METAL": {
+      "sl_buffer_atr": 0.25,
+      "min_sl_pips": 15.0,
+      "max_sl_pips": 350.0,
+      "rr_ratio": 3.0,
+      "vol_Ratio_threshold": 1.15,
+      "adx_trend_threshold": 25.0,
+      "equi_square_min": 0.14,
+      "equi_square_max": 0.28
+    }
+  },
+  "enabled_groups": {
+    "G1_MEGAMATRIX_20": true,
+    "G2_GANN_TIMECYCLE_9": true,
+    "G3_VSA_WYCKOFF_10": true,
+    "G4_CANDLESTICK_10": true,
+    "G5_ICT_SMC_8": true,
+    "G6_CORE_BREAKOUT_3": true
+  },
+  "disabled_strategies": [],
+  "per_symbol_overrides": {
+    "EURUSD": {
+      "sl_buffer_atr": 0.2,
+      "vol_Ratio_threshold": 1.15,
+      "adx_trend_threshold": 25.0,
+      "rr_ratio": 3.0
+    },
+    "GBPUSD": {
+      "sl_buffer_atr": 0.15,
+      "vol_Ratio_threshold": 1.05,
+      "adx_trend_threshold": 22.0,
+      "rr_ratio": 2.5
+    },
+    "AUDUSD": {
+      "sl_buffer_atr": 0.25,
+      "vol_Ratio_threshold": 1.2,
+      "adx_trend_threshold": 28.0,
+      "rr_ratio": 3.0
+    }
+  }
+}
