@@ -1,12 +1,14 @@
-MetaTrader5>=5.0.45
-pandas>=2.1.0
-numpy>=1.26.0
-pyarrow>=14.0.0
-duckdb>=0.10.0
-scikit-learn>=1.4.0
-xgboost>=2.0.3
-optuna>=3.5.0
-PySide6>=6.6.0
-pyqtgraph>=0.13.3
-tzdata>=2024.1
-pytest>=8.0.0
+# Pinned to the versions the platform and the .exe are built and tested with (2026-11-16).
+MetaTrader5==5.0.6180
+pandas==3.0.5
+numpy==2.4.6
+pyarrow==25.0.1
+duckdb==2.0.0
+scikit-learn==1.9.1
+xgboost==3.2.0
+optuna==5.1.0
+PySide6==6.11.2
+pyqtgraph==0.14.0
+tzdata==2026.4
+# Phase 0-A: reads config/features.yaml
+PyYAML==6.0.3

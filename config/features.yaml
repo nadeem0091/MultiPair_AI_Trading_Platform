@@ -1,0 +1,15 @@
+# Feature flags for the institutional upgrade (docs/UPGRADE_AUDIT.md).
+# Set a flag to false to restore the pre-upgrade behaviour of that feature.
+#
+# Phase 0-A bridge safety fixes are ON by default because they fix defects that
+# can lose money (expired-signal execution, duplicate orders, failed writes).
+# Flags from later phases will default to OFF.
+
+# --- Phase 0-A: Python side of the MT5 bridge ---
+bridge_v2_schema: true            # schema_version + expiry_epoch + checksum in each signal (old EA ignores them)
+bridge_prune_expired: true        # never leave expired signals in signals_outbox.json
+bridge_atomic_retry: true         # write tmp -> flush -> fsync -> replace, retrying while MT5 holds the file
+bridge_persist_sent_ids: true     # duplicate protection survives an app restart
+bridge_heartbeat_staleness: true  # UI shows EA as disconnected when ea_heartbeat.json is older than 30 s
+
+# The EA-side fixes are MT5 inputs on AI_Execution_Bridge_EA (group "0-A Safety"), not flags in this file.

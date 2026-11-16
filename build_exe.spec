@@ -11,7 +11,7 @@ a = Analysis(
         ('models', 'models'),
     ],
     hiddenimports=[
-        'MetaTrader5', 'duckdb', 'sklearn', 'xgboost', 'PySide6',
+        'MetaTrader5', 'duckdb', 'sklearn', 'xgboost', 'PySide6', 'yaml', 'core.feature_flags',
         'run_phase2_audit', 'run_phase3_datacenter', 'run_phase4_strategies',
         'run_phase5_ai_engine', 'run_phase6_7_audit'
     ],
