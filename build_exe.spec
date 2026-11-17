@@ -13,7 +13,11 @@ a = Analysis(
     hiddenimports=[
         'MetaTrader5', 'duckdb', 'sklearn', 'xgboost', 'PySide6', 'yaml', 'core.feature_flags',
         'run_phase2_audit', 'run_phase3_datacenter', 'run_phase4_strategies',
-        'run_phase5_ai_engine', 'run_phase6_7_audit'
+        'run_phase5_ai_engine', 'run_phase6_7_audit',
+        'lightgbm', 'hmmlearn', 'hmmlearn.hmm', 'tzdata', 'zoneinfo',
+        'execution.terminal_monitor', 'execution.ea_deployer', 'execution.lab_live', 'execution.live_sizer',
+        'execution.news_filter', 'ai_engine.ea_analyzer', 'ai_engine.ea_optimizer', 'ai_engine.strategy_lab',
+        'research.build_ledger', 'research.ledger_io', 'strategies.engine_60_vectorized', 'research.trade_simulator'
     ],
     hookspath=[],
     runtime_hooks=[],

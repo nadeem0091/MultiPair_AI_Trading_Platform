@@ -69,9 +69,9 @@ def module9_study(trades: pd.DataFrame, seed: int) -> Dict:
     d = d.dropna(subset=feats)
     d = d.sample(n=min(len(d), 600_000), random_state=seed).sort_values("entry_ts")
     out = {}
-    for name in ("hgb", "gbm"):
-        sub = d if name == "hgb" else d.iloc[:: max(1, len(d) // 150_000)]
-        folds = MetaLabeler(name, seed=seed).walk_forward(sub, feats, n_splits=4, max_train=300_000 if name == "hgb" else 80_000)
+    for name in ("hgb", "lgbm", "gbm"):
+        sub = d if name in ("hgb", "lgbm") else d.iloc[:: max(1, len(d) // 150_000)]
+        folds = MetaLabeler(name, seed=seed).walk_forward(sub, feats, n_splits=4, max_train=300_000 if name in ("hgb", "lgbm") else 80_000)
         out[name] = {"folds": [f.__dict__ for f in folds], "stable_features": stable_features(folds),
                      "mean_exp_r_all": float(np.mean([f.exp_r_all for f in folds])),
                      "mean_exp_r_taken": float(np.nanmean([f.exp_r_taken for f in folds])),

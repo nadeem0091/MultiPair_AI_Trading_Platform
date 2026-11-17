@@ -223,8 +223,21 @@ SIZING_NOTES: List[str] = []
 
 def publish_signals(bridge, sigs: List[Dict[str, Any]], data: Optional[Dict[str, Any]] = None,
                     p_wins: Optional[List[Optional[float]]] = None) -> List[str]:
-    """Size with the account policy (flag live_position_sizer, needs a refresh with risk data), then publish."""
+    """News filter, then size with the account policy (flag live_position_sizer), then publish."""
     from core.feature_flags import is_enabled
+    try:
+        from execution.news_filter import news_block_reason
+        kept = []
+        for i, sig in enumerate(sigs):
+            why = news_block_reason(sig["symbol"])
+            if why:
+                SIZING_NOTES.append(f"{sig['symbol']}: {why}")
+                continue
+            kept.append((sig, p_wins[i] if p_wins else None))
+        sigs = [k[0] for k in kept]
+        p_wins = [k[1] for k in kept] if p_wins else None
+    except Exception:  # noqa: BLE001 - the news feed is optional
+        logger.exception("news filter failed")
     if data and "risk" in data and is_enabled("live_position_sizer") and sigs:
         from execution.live_sizer import size_signals
         sigs, notes, cb = size_signals(sigs, data, p_wins)

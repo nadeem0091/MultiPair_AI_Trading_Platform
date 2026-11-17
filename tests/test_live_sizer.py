@@ -64,3 +64,16 @@ def test_circuit_breaker_blocks_after_daily_loss(env) -> None:
 def test_negative_kelly_rejects(env) -> None:
     out, notes, _ = live_sizer.size_signals([SIG], _data(), p_wins=[0.20])   # 20% win at 1:3 -> negative edge
     assert out == [] and "NEGATIVE_KELLY" in notes[0]
+
+
+def test_news_filter_blocks_both_currencies_within_window() -> None:
+    from execution.news_filter import blocking_event, parse_events
+    raw = [{"title": "Non-Farm Employment Change", "country": "USD", "date": "2026-11-06T08:30:00-05:00", "impact": "High"},
+           {"title": "German Ifo", "country": "EUR", "date": "2026-11-06T04:00:00-05:00", "impact": "Medium"}]
+    ev = parse_events(raw)
+    assert len(ev) == 1 and ev[0]["utc_epoch"] == int(datetime(2026, 11, 6, 13, 30, tzinfo=timezone.utc).timestamp())
+    t = ev[0]["utc_epoch"]
+    assert blocking_event("EURUSD", t + 60, ev, 2) is not None
+    assert blocking_event("USDJPYm", t - 120, ev, 2) is not None
+    assert blocking_event("EURGBP", t, ev, 2) is None
+    assert blocking_event("EURUSD", t + 181, ev, 2) is None

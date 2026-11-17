@@ -96,3 +96,24 @@ def test_robustness_same_rate_filter_uses_train_threshold() -> None:
     test = np.array([0.0, 5.0, 50.0, 95.0, 99.0])
     assert _top_by(train, test, 0.05, high=True).tolist() == [False, False, False, True, True]
     assert _top_by(train, test, 0.05, high=False).tolist() == [True, False, False, False, False]
+
+
+def test_lgbm_meta_labeler_and_hmmlearn_filter() -> None:
+    from ai_engine.module10_regime_transition import HMMLearnFilter
+    rng = np.random.default_rng(0)
+    n = 4000
+    X = rng.normal(size=(n, 3))
+    y = (X[:, 0] + rng.normal(0, 1, n) > 0).astype(int)
+    m = MetaLabeler("lgbm", seed=1)._fit_calibrated(X, y)
+    p = m.predict_proba(X[-500:])[:, 1]
+    assert ((p > 0.5) == y[-500:]).mean() > 0.6
+    # two volatility regimes -> the HMM separates them, causally
+    close = pd.Series(100 * np.exp(np.cumsum(np.r_[rng.normal(0, 0.001, 1500), rng.normal(0, 0.01, 1500)])))
+    atr = pd.Series(np.r_[np.full(1500, 0.1), np.full(1500, 1.0)]) * (1 + rng.normal(0, 0.05, 3000))
+    f = HMMLearnFilter(3, seed=0).fit(close, atr)
+    post = f.filter(close, atr)
+    assert np.allclose(post.sum(axis=1), 1.0)
+    assert post[:1400].argmax(axis=1).tolist().count(post[100].argmax()) > 1200
+    assert post[1600:].argmax(axis=1)[0] != post[100].argmax() or post[2000].argmax() != post[100].argmax()
+    # causal: appending future bars does not change earlier posteriors
+    assert np.allclose(f.filter(close[:2000], atr[:2000]), post[:2000])

@@ -21,6 +21,9 @@ class EALabConfig:
     lab_auto_live: bool = True            # lab strategies at lab_live_min_status trade via the autopilot
     lab_live_min_status: str = "PASS"     # PASS, or WATCH to also trade WATCH-level strategies
     ea_auto_improve: bool = True          # learn AI_EA_Learned.mqh daily, recompile + redeploy the EA
+    news_filter_enabled: bool = True      # no new entries +/- news_window_min around high-impact news
+    news_window_min: int = 2
+    news_impacts: tuple = ("High",)
     last_monitor_utc: float = 0.0
     last_lab_date: Optional[str] = None
 

@@ -91,6 +91,11 @@ class MetaLabeler:
         self.avg_loss = 1.0
 
     def _base(self):
+        if self.model_name == "lgbm":
+            from lightgbm import LGBMClassifier       # pinned in requirements.txt
+            return LGBMClassifier(n_estimators=300, learning_rate=0.05, num_leaves=31, min_child_samples=200,
+                                  reg_lambda=1.0, subsample=0.8, subsample_freq=1, colsample_bytree=0.8,
+                                  random_state=self.seed, verbose=-1)
         if self.model_name == "gbm":
             return GradientBoostingClassifier(n_estimators=150, max_depth=3, learning_rate=0.05, subsample=0.8,
                                               random_state=self.seed)

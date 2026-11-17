@@ -12,3 +12,5 @@ pyqtgraph==0.14.0
 tzdata==2026.4
 # Phase 0-A: reads config/features.yaml
 PyYAML==6.0.3
+lightgbm==4.6.0
+hmmlearn==0.3.3

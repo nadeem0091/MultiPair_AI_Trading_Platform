@@ -158,6 +158,36 @@ class GMMForwardFilter:
         return alpha
 
 
+class HMMLearnFilter(GMMForwardFilter):
+    """3-state Gaussian HMM fitted with Baum-Welch (hmmlearn); same causal forward filter as above.
+
+    Fitting uses the training window only; ``filter`` uses the learned emissions + transitions and
+    past/present observations only (forward algorithm, no smoothing), so there is no look-ahead.
+    """
+
+    def fit(self, close: pd.Series, atr: pd.Series) -> "HMMLearnFilter":
+        from hmmlearn.hmm import GaussianHMM          # pinned in requirements.txt
+        X = self._obs(close, atr)
+        self.hmm = GaussianHMM(self.n, covariance_type="full", n_iter=100, random_state=self.seed).fit(X)
+        self.A = self.hmm.transmat_
+        return self
+
+    def filter(self, close: pd.Series, atr: pd.Series) -> np.ndarray:
+        from scipy.stats import multivariate_normal
+        X = self._obs(close, atr)
+        like = np.column_stack([multivariate_normal(self.hmm.means_[k], self.hmm.covars_[k], allow_singular=True).pdf(X)
+                                for k in range(self.n)])
+        alpha = np.zeros((len(X), self.n))
+        prev = self.hmm.startprob_.copy()
+        for t in range(len(X)):
+            pred = prev @ self.A if t else prev
+            a = pred * like[t]
+            s = a.sum()
+            alpha[t] = a / s if s > 0 else pred
+            prev = alpha[t]
+        return alpha
+
+
 def rolling_gmm_posteriors(close: pd.Series, atr: pd.Series, ts_utc: pd.Series, window_bars: int = 5000,
                            refit_days: int = 7, seed: int = 0) -> np.ndarray:
     """Refit weekly on the trailing window; filter forward only up to each bar (no look-ahead)."""
