@@ -99,7 +99,8 @@ def build_routed(ea_file: str, ea: str, live_data: str, live_metaeditor: str, br
     srcdir = os.path.dirname(os.path.abspath(ea_file))
     for f in os.listdir(srcdir):
         if f.lower().endswith(".mqh") and f != "AI_Route.mqh":
-            shutil.copyfile(os.path.join(srcdir, f), os.path.join(d, f))
+            if os.path.normcase(os.path.join(srcdir, f)) != os.path.normcase(os.path.join(d, f)):
+                shutil.copyfile(os.path.join(srcdir, f), os.path.join(d, f))
     name = f"{ea}_AI"
     dst = os.path.join(d, name + ".mq5")
     with open(dst, "w", encoding="utf-8") as f:

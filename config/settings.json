@@ -1,11 +1,11 @@
-﻿{
+{
   "platform_name": "MULTI-PAIR AI TRADING PLATFORM",
   "version": "2.0.0-Phase2",
   "environment": {
     "mode": "DEMO_AUDIT_ONLY",
     "allow_live_trading": false,
     "allow_demo_order_execution": false,
-    "mt5_terminal_path": "AUTO_DETECT"
+    "mt5_terminal_path": "C:\\Program Files\\FTMO Global Markets MT5 Terminal\\terminal64.exe"
   },
   "symbol_filters": {
     "auto_discover_forex": true,

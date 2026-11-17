@@ -1,5 +1,5 @@
 {
-  "active_version": "v1.8.0-auto-NZDUSD",
+  "active_version": "v1.15.0-auto-USDCAD",
   "history": [
     {
       "version": "v1.0.0-baseline",
@@ -99,6 +99,104 @@
       "status": "PROMOTED_CHALLENGER",
       "old_champion_net_r": 9.0,
       "new_challenger_net_r": 11.0,
+      "promoted_params": {
+        "sl_buffer_atr": 0.15,
+        "vol_Ratio_threshold": 1.05,
+        "adx_trend_threshold": 22.0,
+        "rr_ratio": 2.5
+      }
+    },
+    {
+      "version": "v1.9.0-auto-GBPUSD",
+      "timestamp_utc": "2026-11-17T09:00:57.129948+00:00",
+      "symbol": "GBPUSD",
+      "status": "PROMOTED_CHALLENGER",
+      "old_champion_net_r": 7.0,
+      "new_challenger_net_r": 11.5,
+      "promoted_params": {
+        "sl_buffer_atr": 0.15,
+        "vol_Ratio_threshold": 1.05,
+        "adx_trend_threshold": 22.0,
+        "rr_ratio": 2.5
+      }
+    },
+    {
+      "version": "v1.10.0-auto-GBPUSD",
+      "timestamp_utc": "2026-11-17T09:16:00.299287+00:00",
+      "symbol": "GBPUSD",
+      "status": "PROMOTED_CHALLENGER",
+      "old_champion_net_r": 20.5,
+      "new_challenger_net_r": 22.0,
+      "promoted_params": {
+        "sl_buffer_atr": 0.1,
+        "vol_Ratio_threshold": 1.0,
+        "adx_trend_threshold": 20.0,
+        "rr_ratio": 3.0
+      }
+    },
+    {
+      "version": "v1.11.0-auto-EURUSD",
+      "timestamp_utc": "2026-11-17T09:30:41.820707+00:00",
+      "symbol": "EURUSD",
+      "status": "PROMOTED_CHALLENGER",
+      "old_champion_net_r": 6.5,
+      "new_challenger_net_r": 8.0,
+      "promoted_params": {
+        "sl_buffer_atr": 0.2,
+        "vol_Ratio_threshold": 1.15,
+        "adx_trend_threshold": 25.0,
+        "rr_ratio": 3.0
+      }
+    },
+    {
+      "version": "v1.12.0-auto-EURUSD",
+      "timestamp_utc": "2026-11-17T09:45:40.689274+00:00",
+      "symbol": "EURUSD",
+      "status": "PROMOTED_CHALLENGER",
+      "old_champion_net_r": -2.0,
+      "new_challenger_net_r": 7.0,
+      "promoted_params": {
+        "sl_buffer_atr": 0.15,
+        "vol_Ratio_threshold": 1.05,
+        "adx_trend_threshold": 22.0,
+        "rr_ratio": 2.5
+      }
+    },
+    {
+      "version": "v1.13.0-auto-GBPUSD",
+      "timestamp_utc": "2026-11-17T09:45:51.004093+00:00",
+      "symbol": "GBPUSD",
+      "status": "PROMOTED_CHALLENGER",
+      "old_champion_net_r": 7.0,
+      "new_challenger_net_r": 11.5,
+      "promoted_params": {
+        "sl_buffer_atr": 0.15,
+        "vol_Ratio_threshold": 1.05,
+        "adx_trend_threshold": 22.0,
+        "rr_ratio": 2.5
+      }
+    },
+    {
+      "version": "v1.14.0-auto-EURUSD",
+      "timestamp_utc": "2026-11-17T10:31:57.056625+00:00",
+      "symbol": "EURUSD",
+      "status": "PROMOTED_CHALLENGER",
+      "old_champion_net_r": 11.0,
+      "new_challenger_net_r": 14.0,
+      "promoted_params": {
+        "sl_buffer_atr": 0.2,
+        "vol_Ratio_threshold": 1.15,
+        "adx_trend_threshold": 25.0,
+        "rr_ratio": 3.0
+      }
+    },
+    {
+      "version": "v1.15.0-auto-USDCAD",
+      "timestamp_utc": "2026-11-17T10:32:37.859660+00:00",
+      "symbol": "USDCAD",
+      "status": "PROMOTED_CHALLENGER",
+      "old_champion_net_r": -1.0,
+      "new_challenger_net_r": 8.5,
       "promoted_params": {
         "sl_buffer_atr": 0.15,
         "vol_Ratio_threshold": 1.05,

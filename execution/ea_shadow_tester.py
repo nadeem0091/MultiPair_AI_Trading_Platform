@@ -152,7 +152,8 @@ def install_into_clone(ea_file: str, clone: Dict[str, str]) -> Tuple[str, str]:
     srcdir = os.path.dirname(os.path.abspath(ea_file))
     for f in os.listdir(srcdir):
         if f.lower().endswith(".mqh"):
-            shutil.copyfile(os.path.join(srcdir, f), os.path.join(live_dir, f))
+            if os.path.normcase(os.path.join(srcdir, f)) != os.path.normcase(os.path.join(live_dir, f)):
+                shutil.copyfile(os.path.join(srcdir, f), os.path.join(live_dir, f))
     live_src = os.path.join(live_dir, name + ".mq5")
     if os.path.normcase(os.path.abspath(ea_file)) != os.path.normcase(live_src):
         shutil.copyfile(ea_file, live_src)

@@ -1,13 +1,13 @@
-﻿{
+{
   "programme": "FTMO_2_STEP",
   "account_currency": "USD",
-  "initial_capital_usd": 10000.0,
+  "initial_capital_usd": 100000.0,
   "official_rules": {
     "max_daily_loss_pct": 5.0,
-    "max_daily_loss_usd": 500.0,
+    "max_daily_loss_usd": 479.3,
     "max_overall_loss_pct": 10.0,
-    "max_overall_loss_usd": 1000.0,
-    "minimum_equity_floor_usd": 9000.0,
+    "max_overall_loss_usd": 958.6,
+    "minimum_equity_floor_usd": 8627.4,
     "daily_reset_timezone": "Europe/Prague",
     "daily_reset_hour": 0,
     "daily_reset_minute": 0
@@ -15,9 +15,9 @@
   "internal_hard_safety_limits": {
     "internal_daily_loss_stop_pct": 3.8,
     "internal_overall_loss_stop_pct": 8.0,
-    "max_risk_per_trade_pct": 0.50,
-    "max_aggregate_open_risk_pct": 2.50,
-    "max_single_currency_exposure_pct": 1.50,
+    "max_risk_per_trade_pct": 0.5,
+    "max_aggregate_open_risk_pct": 2.5,
+    "max_single_currency_exposure_pct": 1.5,
     "max_concurrent_positions": 5,
     "max_positions_per_symbol": 1
   }
