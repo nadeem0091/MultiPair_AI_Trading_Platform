@@ -192,6 +192,12 @@ def snapshot_terminal(path: str, days: int, labels: Dict[int, Dict[int, str]],
         if info is None:
             raise RuntimeError(f"{path}: not logged in")
         login = int(info.login)
+        try:                                   # strategy names of the EAs attached in this terminal
+            from execution.ea_discovery import discover
+            auto = {s["magic"]: s["label"] for ea in discover(path) for s in ea["strategies"]}
+            labels = {**labels, login: {**auto, **labels.get(login, {})}}
+        except Exception as exc:  # noqa: BLE001 - names are cosmetic
+            logger.warning("EA discovery failed for %s: %s", path, exc)
         now = datetime.now(timezone.utc)
         # Deal times are broker server time; ask a day beyond now so the latest deals are included
         raw = mt5.history_deals_get(now - timedelta(days=days), now + timedelta(days=1))

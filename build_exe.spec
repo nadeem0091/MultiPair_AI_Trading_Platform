@@ -18,7 +18,7 @@ a = Analysis(
         'execution.terminal_monitor', 'execution.ea_deployer', 'execution.lab_live', 'execution.live_sizer',
         'execution.news_filter', 'ai_engine.ea_analyzer', 'ai_engine.ea_optimizer', 'ai_engine.strategy_lab',
         'research.build_ledger', 'research.ledger_io', 'strategies.engine_60_vectorized', 'research.trade_simulator',
-        'execution.engine', 'execution.ea_guard', 'execution.ea_tester', 'execution.lab_jobs', 'ui.supervisor'
+        'execution.engine', 'execution.ea_guard', 'execution.ea_discovery', 'execution.ea_tester', 'execution.lab_jobs', 'ui.supervisor'
     ],
     hookspath=[],
     runtime_hooks=[],

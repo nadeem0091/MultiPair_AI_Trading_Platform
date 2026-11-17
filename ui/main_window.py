@@ -1,6 +1,7 @@
 from __future__ import annotations
 import json
 import os
+import re
 from datetime import datetime, timezone
 from typing import Dict, List, Any
 
@@ -147,19 +148,27 @@ class MultiPairAITradingMainWindow(QMainWindow):
         right_layout = QVBoxLayout(right_container)
         right_layout.setContentsMargins(14, 12, 14, 12)
 
-        # Top Action Bar
-        top_bar = QHBoxLayout()
-        self.lbl_top_banner = QLabel("MULTI-PAIR AI TRADING PLATFORM | Mode: SHADOW_VALIDATION_ONLY (Safe Demo Default)")
-        self.lbl_top_banner.setStyleSheet("font-size: 15px; font-weight: bold; color: #38BDF8;")
-        top_bar.addWidget(self.lbl_top_banner)
-        top_bar.addStretch()
-
-        top_bar.addWidget(QLabel("Account:"))
+        # Top bar, two rows so it fits any screen: account + status, then the action buttons
+        head_row = QHBoxLayout()
+        head_row.addWidget(QLabel("Account:"))
         self.acct_combo = QComboBox()
-        self.acct_combo.setMinimumWidth(150)
+        self.acct_combo.setMinimumWidth(140)
         self._fill_account_combo()
         self.acct_combo.currentTextChanged.connect(self.switch_profile)
-        top_bar.addWidget(self.acct_combo)
+        head_row.addWidget(self.acct_combo)
+        self.lbl_top_banner = QLabel("MULTI-PAIR AI TRADING PLATFORM")
+        self.lbl_top_banner.setStyleSheet("font-size: 15px; font-weight: bold; color: #38BDF8;")
+        self.lbl_top_banner.setMinimumWidth(10)
+        head_row.addWidget(self.lbl_top_banner, stretch=1)
+        self.lbl_autopilot = QLabel("")
+        self.lbl_autopilot.setStyleSheet("color: #94A3B8; font-size: 11px;")
+        self.lbl_autopilot.setMinimumWidth(10)
+        self.lbl_autopilot.setWordWrap(True)
+        self.lbl_autopilot.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        head_row.addWidget(self.lbl_autopilot, stretch=2)
+        right_layout.addLayout(head_row)
+
+        top_bar = QHBoxLayout()
 
         btn_accounts = QPushButton("Accounts")
         btn_accounts.clicked.connect(self.open_accounts)
@@ -174,12 +183,14 @@ class MultiPairAITradingMainWindow(QMainWindow):
         btn_wizard.clicked.connect(self.open_setup_wizard)
         top_bar.addWidget(btn_wizard)
 
-        btn_scan = QPushButton("Run Live AI Scan Now")
+        btn_scan = QPushButton("AI Scan Now")
+        btn_scan.setToolTip("Run one full cycle now: fresh candles -> AI scan -> publish fresh AUTHORIZED signals")
         btn_scan.setStyleSheet("background-color: #10B981;")
         btn_scan.clicked.connect(self.run_live_ai_scan_pipeline)
         top_bar.addWidget(btn_scan)
 
-        btn_publish = QPushButton("Publish Authorized Signals to Bridge")
+        btn_publish = QPushButton("Publish Signals")
+        btn_publish.setToolTip("Publish AUTHORIZED signals to this account's bridge (runs a fresh cycle)")
         btn_publish.setStyleSheet("background-color: #F59E0B; color: #000000;")
         btn_publish.clicked.connect(self.publish_authorized_signals_to_mql5)
         top_bar.addWidget(btn_publish)
@@ -187,9 +198,7 @@ class MultiPairAITradingMainWindow(QMainWindow):
         self.btn_autopilot = QPushButton()
         self.btn_autopilot.clicked.connect(self.toggle_autopilot)
         top_bar.addWidget(self.btn_autopilot)
-        self.lbl_autopilot = QLabel("")
-        self.lbl_autopilot.setStyleSheet("color: #94A3B8; font-size: 11px;")
-        top_bar.addWidget(self.lbl_autopilot)
+        top_bar.addStretch()
 
         if is_enabled("gui_kill_switch"):
             self.btn_kill = QPushButton()
@@ -368,7 +377,7 @@ class MultiPairAITradingMainWindow(QMainWindow):
         if stat.get("cycle_running"):
             eng = "scanning..."
         if self.ap_state.enabled:
-            self.btn_autopilot.setText("AUTOPILOT ON - Stop")
+            self.btn_autopilot.setText("Autopilot ON (Stop)")
             self.btn_autopilot.setStyleSheet("background-color: #7C3AED; color: #FFFFFF;")
             nxt = datetime.fromtimestamp(autopilot.next_cycle_epoch(datetime.now(timezone.utc).timestamp())).strftime("%H:%M:%S")
             self.lbl_autopilot.setText(f"{eng} | next {nxt} | last {last_txt}")
@@ -407,7 +416,7 @@ class MultiPairAITradingMainWindow(QMainWindow):
     def _refresh_kill_button(self) -> None:
         st = kill_switch.status(self.bridge.bridge_dir)
         if st.get("block_entries"):
-            self.btn_kill.setText("KILL SWITCH ON - Release")
+            self.btn_kill.setText("KILL ON (Release)")
             self.btn_kill.setStyleSheet("background-color: #DC2626; color: #FFFFFF;")
         else:
             self.btn_kill.setText("Kill Switch")
@@ -452,6 +461,60 @@ class MultiPairAITradingMainWindow(QMainWindow):
                 item = QTableWidgetItem(str(val))
                 item.setFlags(item.flags() ^ Qt.ItemIsEditable)
                 tbl.setItem(r_idx, c_idx, item)
+
+    def _attached_ea_view(self, attached: List[Dict[str, Any]], acct: Dict[str, Any]):
+        """Per-strategy table of the EAs attached in this account's terminal + guard activity."""
+        from execution.ea_guard import LOG_FILE, load_filter
+        login = int(acct.get("login", 0) or 0)
+        ana = self._load_json(os.path.join(profiles.root_dir(), "reports", "ea_analysis.json"))
+        stats = {int(e["magic"]): e for e in ana.get("eas", []) if int(e.get("login", 0)) == login}
+        sources = load_filter().get("sources", {})
+        guard: Dict[int, Dict[str, int]] = {}
+        recent: List[Dict[str, Any]] = []
+        try:
+            with open(LOG_FILE, "r", encoding="utf-8") as f:
+                for line in f.readlines()[-2000:]:
+                    rec = json.loads(line)
+                    g = guard.setdefault(int(rec.get("magic", 0)), {})
+                    g[rec.get("decision", "?")] = g.get(rec.get("decision", "?"), 0) + 1
+                    recent.append(rec)
+        except (OSError, ValueError):
+            pass
+
+        def pct(v, nd=2):
+            return "--" if v is None else f"{v:+.{nd}f}%"
+
+        rows = []
+        for ea in attached:
+            for s in ea["strategies"]:
+                st = (stats.get(s["magic"]) or {}).get("all", {})
+                g = guard.get(s["magic"], {})
+                pf = st.get("profit_factor")
+                rows.append([
+                    s["label"], s["magic"], sources.get(str(s["magic"]), {}).get("mode", "OFF"),
+                    st.get("trades", 0), "--" if st.get("win_rate") is None else f"{st['win_rate'] * 100:.0f}%",
+                    pct(st.get("net_pct")), pct(st.get("expectancy_pct"), 3),
+                    "--" if pf is None else ("inf" if pf == float("inf") else f"{pf:.2f}"),
+                    st.get("verdict", "no closed trades yet"),
+                    f"{g.get('ALLOW', 0)} / {g.get('CLOSE', 0)} / {g.get('REDUCE', 0)}"])
+        lines = []
+        for ea in attached:
+            lines.append(f"EA '{ea['name']}' on {ea['symbol']} {ea['timeframe']} (terminal: {os.path.basename(os.path.dirname(self._load_json('config/settings.json').get('environment', {}).get('mt5_terminal_path', '')))})")
+            lines += ["  " + d for d in ea.get("description", [])[:12]]
+            keys = [k for k in ea.get("inputs", {}) if re.search(r"risk|lot|loss|basket|reward|symbols", k, re.I)]
+            if keys:
+                lines.append("  Settings: " + ", ".join(f"{k}={ea['inputs'][k]}" for k in keys[:14]))
+            lines.append("  Source: " + (ea.get("source") or "only .ex5 found (compiled)"))
+        lines.append("")
+        lines.append("Every new trade of these strategies is checked by the EA guard (news, kill switch, daily loss, "
+                      "risk per trade, losing-strategy verdict). Change a strategy's mode in EA Lab -> EA Filter.")
+        if recent:
+            lines.append("Last guard decisions:")
+            for r in recent[-8:][::-1]:
+                lines.append(f"  {str(r.get('utc', ''))[:19]}  {r.get('ea', r.get('magic'))}  {r.get('symbol')} "
+                             f"{r.get('direction')} {r.get('volume')}  -> {r.get('decision')} {', '.join(r.get('reasons', []))}")
+        headers = ["Strategy", "Magic", "Guard", "Trades 90d", "Win%", "Net % bal", "Avg/trade", "PF", "Verdict", "Guard ok/close/cut"]
+        return headers, rows, "\n".join(lines)
 
     def open_setup_wizard(self) -> None:
         wiz = PlatformSetupWizard(self)
@@ -516,12 +579,21 @@ class MultiPairAITradingMainWindow(QMainWindow):
                 f"{pr.get('expected_return_r', 0.0):+.2f}R", pr.get("signal_quality_grade"),
                 item.get("authorized_lots", 0.0), item.get("portfolio_status")
             ])
-        self._populate_table(
-            self.tables[0],
-            ["Symbol", "TF", "Direction", "Votes", "Regime", "WinProb", "Exp(R)", "Grade", "Lots", "Portfolio Auth"],
-            ov_rows,
-        )
-        self.text_views[0].setText(json.dumps(ftmo_st, indent=2))
+        attached = self._load_json("reports/attached_eas.json").get("eas", [])
+        if attached and not ov_rows:
+            # No AI scan on this account: show the user's own EA, read from its terminal, and its analysis
+            headers, rows, text = self._attached_ea_view(attached, acct)
+            self._populate_table(self.tables[0], headers, rows)
+            self.text_views[0].setText(text)
+            if hasattr(self, "card_labels"):
+                self.card_labels["ai_status"].setText("Guarding: " + ", ".join(e["name"] for e in attached)[:40])
+        else:
+            self._populate_table(
+                self.tables[0],
+                ["Symbol", "TF", "Direction", "Votes", "Regime", "WinProb", "Exp(R)", "Grade", "Lots", "Portfolio Auth"],
+                ov_rows,
+            )
+            self.text_views[0].setText(json.dumps(ftmo_st, indent=2))
 
         # --- TAB 1: 2. LIVE MARKET ---
         lm_rows = [

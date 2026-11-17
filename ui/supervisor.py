@@ -1,5 +1,8 @@
 """Keeps one background engine per account (and a guard where EA filters are set) running.
 
+Every 2 minutes it also reads the EAs attached in each account's terminal (``ea_discovery``) and
+adds their magic numbers to that account's EA filter (GUARD), so the guard starts on its own.
+
 Processes are children of the GUI: closing the app stops them, so "app closed = no trading" stays
 true and the .exe can be replaced. A process found alive from an earlier run (pid file) is reused.
 """
@@ -15,6 +18,7 @@ from core import profiles
 from execution.engine import pid_alive, read_json, send_command
 
 RELAUNCH_EVERY_SEC = 30
+DISCOVER_EVERY_SEC = 120
 
 
 def _pid(profile_dir: str, mode: str) -> int:
@@ -31,6 +35,7 @@ class Supervisor:
     def __init__(self) -> None:
         self.procs: Dict[Tuple[str, str], subprocess.Popen] = {}
         self.last_try: Dict[Tuple[str, str], float] = {}
+        self.last_discover = 0.0
 
     def _launch(self, profile: str, mode: str) -> None:
         root = profiles.root_dir()
@@ -47,6 +52,14 @@ class Supervisor:
 
     def ensure(self) -> None:
         now = time.time()
+        if now - self.last_discover >= DISCOVER_EVERY_SEC:
+            self.last_discover = now
+            from execution.ea_discovery import sync_profile
+            for info in profiles.list_profiles():
+                try:                          # EAs attached in this account's terminal -> EA filter (GUARD)
+                    sync_profile(info["dir"])
+                except Exception:  # noqa: BLE001 - discovery must never stop the engines
+                    pass
         for info in profiles.list_profiles():
             name = info["name"]
             wanted = ["engine"] + (["guard"] if guard_needed(info["dir"]) else [])

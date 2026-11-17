@@ -142,6 +142,8 @@ def ea_guard(heartbeat: Dict[str, Any], utc_now: float, max_age: int = EA_HEARTB
         age = utc_now - int(heartbeat.get("ea_epoch", 0))
     except (TypeError, ValueError):
         return "EA heartbeat unreadable"
+    if not heartbeat.get("ea_epoch"):
+        return "AI bridge EA not attached on this account (no heartbeat)"
     if age > max_age:
         return f"EA heartbeat {int(age)} s old (EA not running / AutoTrading off?)"
     if heartbeat.get("floor_guard"):

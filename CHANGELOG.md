@@ -4,6 +4,17 @@ All entries below 0-A are behind feature flags that default **OFF** (`config/fea
 `gui_kill_switch` (safety, ON). Research code (lake, ledger, validation) never touches live trading.
 Results and before/after numbers: `docs/PHASE_0B_TO_4_REPORT.md`.
 
+## [Attached-EA adoption & GUI fit] 2026-11-17
+- `execution/ea_discovery.py`: reads the EA attached in an account's MT5 terminal from the terminal's own files.
+  - Chart profiles (`MQL5/Profiles/Charts/*/*.chr`) give the symbol, timeframe, EA name and inputs.
+  - Every `*Magic*` input is one strategy. When the EA has no magic inputs, the range in its `.mq5` source (`#define ... MAGIC ...` plus `magic >= X + a && magic <= X + b`) is used.
+  - The source gives the strategy names (the order comment used with each magic) and the header description.
+- The supervisor syncs every account every 2 minutes. New magics are added to that account's `config/ea_filter.json` in GUARD mode (`auto: true`); a strategy switched off in the EA becomes OFF. Existing entries are never changed. The guard then starts on its own.
+- The terminal monitor names every EA strategy in the EA analysis from the attached EAs (user labels still win).
+- Overview: on an account without AI signals, the table shows the attached EA's strategies (90-day trades, win rate, net % of balance, PF, verdict, guard decisions), and the text box shows the EA's description and risk settings plus the last guard decisions.
+- Top bar split into two rows with shorter button names, so it fits a 1536 px screen.
+- Autopilot: a missing AI EA heartbeat now says "AI bridge EA not attached" instead of a huge age.
+
 ## [EA Lab & self-improvement] 2026-11-17
 - **Multi-broker** (`core/profiles.py`, Accounts window). Each account runs in its own window with its own working folder (`profiles/<name>`), MT5 terminal and bridge folder (EA input `InpBridgeFolder`).
   - Bridge folders and terminals must be unique per account.
