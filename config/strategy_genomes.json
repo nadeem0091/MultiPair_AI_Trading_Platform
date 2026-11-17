@@ -61,10 +61,10 @@
       "rr_ratio": 2.5
     },
     "AUDUSD": {
-      "sl_buffer_atr": 0.25,
-      "vol_Ratio_threshold": 1.2,
-      "adx_trend_threshold": 28.0,
-      "rr_ratio": 3.0
+      "sl_buffer_atr": 0.15,
+      "vol_Ratio_threshold": 1.05,
+      "adx_trend_threshold": 22.0,
+      "rr_ratio": 2.5
     }
   }
 }

@@ -27,6 +27,7 @@ EA_NAME = "AI_Execution_Bridge_EA"
 LEARNED_NAME = "AI_EA_Learned.mqh"
 REPO_DIR = "mql5_bridge"
 DEPLOY_LOG = os.path.join("logs", "ea_deploy.jsonl")
+BOM_LE, BOM_BE = bytes([0xFF, 0xFE]), bytes([0xFE, 0xFF])
 
 
 def _repo_file(name: str) -> str:
@@ -81,6 +82,31 @@ def compile_ea(metaeditor: str, src: str, log_path: str, timeout: int = 180) -> 
     return {"ok": errors == 0, "errors": errors, "warnings": warnings, "log_tail": text[-400:]}
 
 
+def ea_running_today(target: Dict[str, str], day: Optional[str] = None) -> bool:
+    """The terminal's MQL5 log of today shows the AI EA loaded on a chart."""
+    day = day or datetime.now().strftime("%Y%m%d")
+    p = os.path.join(target["data_dir"], "MQL5", "Logs", f"{day}.log") if "data_dir" in target else ""
+    if not p or not os.path.isfile(p):
+        return False
+    raw = open(p, "rb").read()
+    text = raw.decode("utf-16", "ignore") if raw[:2] in (BOM_LE, BOM_BE) else raw.decode("utf-8", "ignore")
+    return EA_NAME in text
+
+
+def restart_terminal(install_dir: str, wait_close: int = 40) -> str:
+    """Close the terminal gracefully (it saves charts + EAs), start it again. MT5 reloads the new .ex5."""
+    exe = os.path.join(install_dir, "terminal64.exe")
+    ps = ("$p = Get-Process terminal64 -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '" + exe + "' }; "
+          "if (-not $p) { 'NOT_RUNNING'; exit }; $p | ForEach-Object { $_.CloseMainWindow() | Out-Null }; "
+          f"$d=(Get-Date).AddSeconds({wait_close}); "
+          "while ((Get-Process -Id $p.Id -ErrorAction SilentlyContinue) -and (Get-Date) -lt $d) { Start-Sleep -Milliseconds 500 }; "
+          "if (Get-Process -Id $p.Id -ErrorAction SilentlyContinue) { Stop-Process -Id $p.Id -Force; 'FORCED' } else { 'CLOSED' }; "
+          "Start-Process -FilePath '" + exe + "'")
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
+                         timeout=wait_close + 60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+    return (out.strip().splitlines() or ["?"])[0]
+
+
 def _log(rec: Dict[str, Any], path: str = DEPLOY_LOG) -> None:
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     with open(path, "a", encoding="utf-8") as f:
@@ -88,8 +114,13 @@ def _log(rec: Dict[str, Any], path: str = DEPLOY_LOG) -> None:
 
 
 def deploy(learned_text: Optional[str] = None, ea_source: Optional[str] = None, reason: str = "",
-           targets: Optional[List[Dict[str, str]]] = None, log_path: str = DEPLOY_LOG) -> List[Dict[str, Any]]:
-    """Deploy to all targets. Returns one result per terminal; never raises for a single terminal."""
+           targets: Optional[List[Dict[str, str]]] = None, log_path: str = DEPLOY_LOG,
+           restart_running: bool = True) -> List[Dict[str, Any]]:
+    """Deploy to all targets. Returns one result per terminal; never raises for a single terminal.
+
+    ``restart_running``: a terminal whose chart runs the EA today is restarted after a successful
+    compile, because MT5 does not reload an attached EA after a command-line compile.
+    """
     ea_source = ea_source or _repo_file(EA_NAME + ".mq5")
     if learned_text is None:
         with open(_repo_file(LEARNED_NAME), "r", encoding="utf-8") as f:
@@ -112,6 +143,10 @@ def deploy(learned_text: Optional[str] = None, ea_source: Optional[str] = None, 
                 f.write(learned_text)
             res = compile_ea(t["metaeditor"], files[EA_NAME + ".mq5"], os.path.join(bdir, "compile.log"))
             rec.update({"compile": res, "status": "DEPLOYED" if res["ok"] else "COMPILE_FAILED"})
+            if res["ok"] and restart_running and ea_running_today(t):
+                from core.mt5_session import MT5_LOCK
+                with MT5_LOCK:                      # the autopilot may be attached to this terminal
+                    rec["restart"] = restart_terminal(t["install_dir"])
             if not res["ok"]:
                 for n, p in files.items():
                     b = os.path.join(bdir, n)

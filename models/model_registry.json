@@ -1,5 +1,5 @@
 {
-  "active_version": "v1.4.0-auto-AUDUSD",
+  "active_version": "v1.5.0-auto-AUDUSD",
   "history": [
     {
       "version": "v1.0.0-baseline",
@@ -48,6 +48,20 @@
         "vol_Ratio_threshold": 1.2,
         "adx_trend_threshold": 28.0,
         "rr_ratio": 3.0
+      }
+    },
+    {
+      "version": "v1.5.0-auto-AUDUSD",
+      "timestamp_utc": "2026-11-17T07:24:55.518717+00:00",
+      "symbol": "AUDUSD",
+      "status": "PROMOTED_CHALLENGER",
+      "old_champion_net_r": 6.0,
+      "new_challenger_net_r": 16.0,
+      "promoted_params": {
+        "sl_buffer_atr": 0.15,
+        "vol_Ratio_threshold": 1.05,
+        "adx_trend_threshold": 22.0,
+        "rr_ratio": 2.5
       }
     }
   ]

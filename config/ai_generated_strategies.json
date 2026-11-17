@@ -16,7 +16,26 @@
     "oos_profit_factor": 14.66,
     "oos_net_r": 14.66,
     "trust_weight": 2.8,
-    "created_at_utc": "2026-11-16 15:01:58.620070"
+    "created_at_utc": "2026-11-17 08:17:12.062895"
+  },
+  {
+    "strategy_id": "S61_AI_AUDUSD_M15",
+    "symbol": "AUDUSD",
+    "timeframe": "M15",
+    "strategy_name": "AI_Synth(EMA50_GT+LIQUIDITY_+CLOSE_EX)",
+    "trend_gene": "EMA50_GT_200",
+    "trigger_gene": "LIQUIDITY_SWEEP_10",
+    "confirm_gene": "CLOSE_EXTREME_70",
+    "sl_gene": "9Bar_Structural_Swing",
+    "rr_ratio": 3.0,
+    "oos_trades": 6,
+    "oos_tp_wins": 4,
+    "oos_sl_losses": 2,
+    "oos_tp_accuracy_pct": 66.7,
+    "oos_profit_factor": 5.19,
+    "oos_net_r": 9.36,
+    "trust_weight": 2.37,
+    "created_at_utc": "2026-11-17 08:16:51.717473"
   },
   {
     "strategy_id": "S61_AI_GBPUSD_M15",
@@ -28,33 +47,14 @@
     "confirm_gene": "CLOSE_EXTREME_70",
     "sl_gene": "9Bar_Structural_Swing",
     "rr_ratio": 3.0,
-    "oos_trades": 6,
-    "oos_tp_wins": 4,
+    "oos_trades": 5,
+    "oos_tp_wins": 3,
     "oos_sl_losses": 2,
-    "oos_tp_accuracy_pct": 66.7,
-    "oos_profit_factor": 5.63,
-    "oos_net_r": 9.71,
-    "trust_weight": 2.37,
-    "created_at_utc": "2026-11-16 15:01:25.629606"
-  },
-  {
-    "strategy_id": "S61_AI_GBPCAD_M15",
-    "symbol": "GBPCAD",
-    "timeframe": "M15",
-    "strategy_name": "AI_Synth(CLOSE_GT+LIQUIDITY_+BB_EXPAN)",
-    "trend_gene": "CLOSE_GT_EMA100_ADX22",
-    "trigger_gene": "LIQUIDITY_SWEEP_10",
-    "confirm_gene": "BB_EXPANSION",
-    "sl_gene": "9Bar_Structural_Swing",
-    "rr_ratio": 3.0,
-    "oos_trades": 6,
-    "oos_tp_wins": 4,
-    "oos_sl_losses": 2,
-    "oos_tp_accuracy_pct": 66.7,
-    "oos_profit_factor": 4.42,
-    "oos_net_r": 8.55,
-    "trust_weight": 2.37,
-    "created_at_utc": "2026-11-16 15:02:01.336146"
+    "oos_tp_accuracy_pct": 60.0,
+    "oos_profit_factor": 4.21,
+    "oos_net_r": 6.73,
+    "trust_weight": 2.28,
+    "created_at_utc": "2026-11-17 08:16:05.630044"
   },
   {
     "strategy_id": "S61_AI_AUDCHF_H1",
@@ -73,7 +73,7 @@
     "oos_profit_factor": 3.65,
     "oos_net_r": 6.17,
     "trust_weight": 2.28,
-    "created_at_utc": "2026-11-16 15:01:57.399537"
+    "created_at_utc": "2026-11-17 08:17:05.509709"
   },
   {
     "strategy_id": "S61_AI_AUDJPY_M15",
@@ -92,7 +92,26 @@
     "oos_profit_factor": 3.61,
     "oos_net_r": 6.05,
     "trust_weight": 2.28,
-    "created_at_utc": "2026-11-16 15:01:57.586844"
+    "created_at_utc": "2026-11-17 08:17:09.328514"
+  },
+  {
+    "strategy_id": "S61_AI_AUDJPY_H1",
+    "symbol": "AUDJPY",
+    "timeframe": "H1",
+    "strategy_name": "AI_Synth(EMA50_GT+LIQUIDITY_+MACD_HIS)",
+    "trend_gene": "EMA50_GT_200",
+    "trigger_gene": "LIQUIDITY_SWEEP_10",
+    "confirm_gene": "MACD_HIST_ALIGN",
+    "sl_gene": "9Bar_Structural_Swing",
+    "rr_ratio": 3.0,
+    "oos_trades": 5,
+    "oos_tp_wins": 3,
+    "oos_sl_losses": 2,
+    "oos_tp_accuracy_pct": 60.0,
+    "oos_profit_factor": 4.17,
+    "oos_net_r": 6.71,
+    "trust_weight": 2.28,
+    "created_at_utc": "2026-11-17 08:17:09.825779"
   },
   {
     "strategy_id": "S61_AI_CADJPY_H1",
@@ -111,7 +130,7 @@
     "oos_profit_factor": 4.19,
     "oos_net_r": 6.69,
     "trust_weight": 2.28,
-    "created_at_utc": "2026-11-16 15:02:00.830031"
+    "created_at_utc": "2026-11-17 08:17:57.032687"
   },
   {
     "strategy_id": "S61_AI_USDCHF_M15",
@@ -130,7 +149,45 @@
     "oos_profit_factor": 3.81,
     "oos_net_r": 8.71,
     "trust_weight": 2.24,
-    "created_at_utc": "2026-11-16 15:01:31.636785"
+    "created_at_utc": "2026-11-17 06:34:20.196287"
+  },
+  {
+    "strategy_id": "S61_AI_GBPCAD_M15",
+    "symbol": "GBPCAD",
+    "timeframe": "M15",
+    "strategy_name": "AI_Synth(CLOSE_GT+LIQUIDITY_+BB_EXPAN)",
+    "trend_gene": "CLOSE_GT_EMA100_ADX22",
+    "trigger_gene": "LIQUIDITY_SWEEP_10",
+    "confirm_gene": "BB_EXPANSION",
+    "sl_gene": "9Bar_Structural_Swing",
+    "rr_ratio": 3.0,
+    "oos_trades": 7,
+    "oos_tp_wins": 4,
+    "oos_sl_losses": 3,
+    "oos_tp_accuracy_pct": 57.1,
+    "oos_profit_factor": 2.96,
+    "oos_net_r": 7.32,
+    "trust_weight": 2.24,
+    "created_at_utc": "2026-11-17 08:17:58.779576"
+  },
+  {
+    "strategy_id": "S61_AI_NZDUSD_M15",
+    "symbol": "NZDUSD",
+    "timeframe": "M15",
+    "strategy_name": "AI_Synth(CLOSE_GT+MARUBOZU_M+HIGH_VOL)",
+    "trend_gene": "CLOSE_GT_EMA100_ADX22",
+    "trigger_gene": "MARUBOZU_MOMENTUM",
+    "confirm_gene": "HIGH_VOL_110",
+    "sl_gene": "9Bar_Structural_Swing",
+    "rr_ratio": 3.0,
+    "oos_trades": 7,
+    "oos_tp_wins": 4,
+    "oos_sl_losses": 3,
+    "oos_tp_accuracy_pct": 57.1,
+    "oos_profit_factor": 3.74,
+    "oos_net_r": 8.59,
+    "trust_weight": 2.24,
+    "created_at_utc": "2026-11-17 08:18:09.235506"
   },
   {
     "strategy_id": "S61_AI_EURUSD_M15",
@@ -142,14 +199,14 @@
     "confirm_gene": "MACD_HIST_ALIGN",
     "sl_gene": "9Bar_Structural_Swing",
     "rr_ratio": 3.0,
-    "oos_trades": 9,
+    "oos_trades": 10,
     "oos_tp_wins": 5,
-    "oos_sl_losses": 4,
-    "oos_tp_accuracy_pct": 55.6,
-    "oos_profit_factor": 3.71,
-    "oos_net_r": 10.91,
-    "trust_weight": 2.22,
-    "created_at_utc": "2026-11-16 15:01:19.853544"
+    "oos_sl_losses": 5,
+    "oos_tp_accuracy_pct": 50.0,
+    "oos_profit_factor": 2.96,
+    "oos_net_r": 9.89,
+    "trust_weight": 2.15,
+    "created_at_utc": "2026-11-17 08:15:51.540712"
   },
   {
     "strategy_id": "S61_AI_USDCHF_H1",
@@ -168,7 +225,7 @@
     "oos_profit_factor": 2.71,
     "oos_net_r": 5.52,
     "trust_weight": 2.15,
-    "created_at_utc": "2026-11-16 15:01:37.656667"
+    "created_at_utc": "2026-11-17 08:16:30.691059"
   },
   {
     "strategy_id": "S61_AI_USDCAD_H1",
@@ -187,7 +244,7 @@
     "oos_profit_factor": 2.84,
     "oos_net_r": 7.64,
     "trust_weight": 2.15,
-    "created_at_utc": "2026-11-16 15:01:49.950554"
+    "created_at_utc": "2026-11-17 08:16:51.222619"
   },
   {
     "strategy_id": "S61_AI_AUDUSD_H1",
@@ -206,7 +263,7 @@
     "oos_profit_factor": 2.81,
     "oos_net_r": 5.73,
     "trust_weight": 2.15,
-    "created_at_utc": "2026-11-16 15:01:56.462655"
+    "created_at_utc": "2026-11-17 08:17:03.404230"
   },
   {
     "strategy_id": "S61_AI_AUDNZD_H1",
@@ -225,45 +282,7 @@
     "oos_profit_factor": 2.86,
     "oos_net_r": 7.71,
     "trust_weight": 2.15,
-    "created_at_utc": "2026-11-16 15:01:56.780948"
-  },
-  {
-    "strategy_id": "S61_AI_AUDCAD_M15",
-    "symbol": "AUDCAD",
-    "timeframe": "M15",
-    "strategy_name": "AI_Synth(EMA50_GT+LIQUIDITY_+CLOSE_EX)",
-    "trend_gene": "EMA50_GT_200",
-    "trigger_gene": "LIQUIDITY_SWEEP_10",
-    "confirm_gene": "CLOSE_EXTREME_70",
-    "sl_gene": "9Bar_Structural_Swing",
-    "rr_ratio": 3.0,
-    "oos_trades": 8,
-    "oos_tp_wins": 4,
-    "oos_sl_losses": 4,
-    "oos_tp_accuracy_pct": 50.0,
-    "oos_profit_factor": 2.26,
-    "oos_net_r": 6.12,
-    "trust_weight": 2.15,
-    "created_at_utc": "2026-11-16 15:01:56.939860"
-  },
-  {
-    "strategy_id": "S61_AI_AUDJPY_H1",
-    "symbol": "AUDJPY",
-    "timeframe": "H1",
-    "strategy_name": "AI_Synth(EMA50_GT+LIQUIDITY_+MACD_HIS)",
-    "trend_gene": "EMA50_GT_200",
-    "trigger_gene": "LIQUIDITY_SWEEP_10",
-    "confirm_gene": "MACD_HIST_ALIGN",
-    "sl_gene": "9Bar_Structural_Swing",
-    "rr_ratio": 3.0,
-    "oos_trades": 6,
-    "oos_tp_wins": 3,
-    "oos_sl_losses": 3,
-    "oos_tp_accuracy_pct": 50.0,
-    "oos_profit_factor": 2.81,
-    "oos_net_r": 5.68,
-    "trust_weight": 2.15,
-    "created_at_utc": "2026-11-16 15:01:57.736197"
+    "created_at_utc": "2026-11-17 08:17:04.251310"
   },
   {
     "strategy_id": "S61_AI_EURGBP_H1",
@@ -282,7 +301,7 @@
     "oos_profit_factor": 2.81,
     "oos_net_r": 7.57,
     "trust_weight": 2.15,
-    "created_at_utc": "2026-11-16 15:01:58.288069"
+    "created_at_utc": "2026-11-17 08:17:11.193810"
   },
   {
     "strategy_id": "S61_AI_EURNZD_M15",
@@ -301,7 +320,7 @@
     "oos_profit_factor": 2.43,
     "oos_net_r": 4.91,
     "trust_weight": 2.15,
-    "created_at_utc": "2026-11-16 15:01:59.288257"
+    "created_at_utc": "2026-11-17 06:35:06.035762"
   },
   {
     "strategy_id": "S61_AI_GBPJPY_M15",
@@ -320,26 +339,26 @@
     "oos_profit_factor": 2.48,
     "oos_net_r": 4.93,
     "trust_weight": 2.15,
-    "created_at_utc": "2026-11-16 15:02:00.130793"
+    "created_at_utc": "2026-11-17 08:17:18.268795"
   },
   {
-    "strategy_id": "S61_AI_NZDUSD_M15",
-    "symbol": "NZDUSD",
-    "timeframe": "M15",
-    "strategy_name": "AI_Synth(CLOSE_GT+MARUBOZU_M+HIGH_VOL)",
-    "trend_gene": "CLOSE_GT_EMA100_ADX22",
-    "trigger_gene": "MARUBOZU_MOMENTUM",
-    "confirm_gene": "HIGH_VOL_110",
+    "strategy_id": "S61_AI_NZDCAD_H1",
+    "symbol": "NZDCAD",
+    "timeframe": "H1",
+    "strategy_name": "AI_Synth(GANN_EMA+LIQUIDITY_+MACD_HIS)",
+    "trend_gene": "GANN_EMA45_GT_144",
+    "trigger_gene": "LIQUIDITY_SWEEP_10",
+    "confirm_gene": "MACD_HIST_ALIGN",
     "sl_gene": "9Bar_Structural_Swing",
     "rr_ratio": 3.0,
-    "oos_trades": 8,
-    "oos_tp_wins": 4,
-    "oos_sl_losses": 4,
+    "oos_trades": 6,
+    "oos_tp_wins": 3,
+    "oos_sl_losses": 3,
     "oos_tp_accuracy_pct": 50.0,
-    "oos_profit_factor": 2.8,
-    "oos_net_r": 7.55,
+    "oos_profit_factor": 2.54,
+    "oos_net_r": 5.17,
     "trust_weight": 2.15,
-    "created_at_utc": "2026-11-16 15:02:02.817551"
+    "created_at_utc": "2026-11-17 08:18:04.434277"
   },
   {
     "strategy_id": "S61_AI_EURCAD_M15",
@@ -358,6 +377,25 @@
     "oos_profit_factor": 2.26,
     "oos_net_r": 11.28,
     "trust_weight": 2.11,
-    "created_at_utc": "2026-11-16 15:01:59.586253"
+    "created_at_utc": "2026-11-17 06:35:07.044589"
+  },
+  {
+    "strategy_id": "S61_AI_AUDCAD_M15",
+    "symbol": "AUDCAD",
+    "timeframe": "M15",
+    "strategy_name": "AI_Synth(CLOSE_GT+LIQUIDITY_+CLOSE_EX)",
+    "trend_gene": "CLOSE_GT_EMA100_ADX22",
+    "trigger_gene": "LIQUIDITY_SWEEP_10",
+    "confirm_gene": "CLOSE_EXTREME_70",
+    "sl_gene": "9Bar_Structural_Swing",
+    "rr_ratio": 3.0,
+    "oos_trades": 11,
+    "oos_tp_wins": 5,
+    "oos_sl_losses": 6,
+    "oos_tp_accuracy_pct": 45.5,
+    "oos_profit_factor": 1.9,
+    "oos_net_r": 6.41,
+    "trust_weight": 2.09,
+    "created_at_utc": "2026-11-17 08:17:04.540410"
   }
 ]
