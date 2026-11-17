@@ -49,18 +49,24 @@
   "disabled_strategies": [],
   "per_symbol_overrides": {
     "EURUSD": {
-      "sl_buffer_atr": 0.2,
-      "vol_Ratio_threshold": 1.15,
-      "adx_trend_threshold": 25.0,
-      "rr_ratio": 3.0
-    },
-    "GBPUSD": {
       "sl_buffer_atr": 0.15,
       "vol_Ratio_threshold": 1.05,
       "adx_trend_threshold": 22.0,
       "rr_ratio": 2.5
     },
+    "GBPUSD": {
+      "sl_buffer_atr": 0.1,
+      "vol_Ratio_threshold": 1.0,
+      "adx_trend_threshold": 20.0,
+      "rr_ratio": 3.0
+    },
     "AUDUSD": {
+      "sl_buffer_atr": 0.15,
+      "vol_Ratio_threshold": 1.05,
+      "adx_trend_threshold": 22.0,
+      "rr_ratio": 2.5
+    },
+    "NZDUSD": {
       "sl_buffer_atr": 0.15,
       "vol_Ratio_threshold": 1.05,
       "adx_trend_threshold": 22.0,

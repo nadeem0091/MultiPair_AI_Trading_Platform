@@ -79,6 +79,7 @@ class CycleResult:
     rejected_stale: int = 0
     skipped_insight: int = 0
     published_lab: int = 0
+    notes: List[str] = field(default_factory=list)     # sizer / news / circuit-breaker reasons
     published_ids: List[str] = field(default_factory=list)
     duration_sec: float = 0.0
 
@@ -368,6 +369,7 @@ def _publish_lab(bridge, state: AutopilotState, data: Dict[str, Any], server_now
 def _run_cycle(bridge, state: AutopilotState, scan_fn: Optional[Callable[[], Any]],
                refresh_fn: Callable[..., Dict[str, Any]]) -> CycleResult:
     t0 = time.time()
+    SIZING_NOTES.clear()
     res = CycleResult(started_utc=datetime.now(timezone.utc).isoformat())
     try:
         ks = kill_switch.status(bridge.bridge_dir)
@@ -413,6 +415,7 @@ def _run_cycle(bridge, state: AutopilotState, scan_fn: Optional[Callable[[], Any
                                {c.get("consensus", {}).get("symbol") for c in chosen})
         res.published_ids += lab_ids
         res.published_lab = len(lab_ids)
+        res.notes = list(SIZING_NOTES)
         res.status = "OK"
     except Exception as exc:  # noqa: BLE001 - a failed cycle must never kill the GUI or the next cycle
         logger.exception("Autopilot cycle failed")
