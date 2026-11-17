@@ -76,10 +76,11 @@ class _FakeBridge:
     def __init__(self, d: str, hb_age: int = 2) -> None:
         self.bridge_dir = d
         self.hb_age = hb_age
+        self.login = 111
         self.published: list = []
 
     def read_ea_heartbeat(self) -> dict:
-        return {"ea_epoch": int(time.time()) - self.hb_age, "floor_guard": ""}
+        return {"ea_epoch": int(time.time()) - self.hb_age, "floor_guard": "", "login": self.login}
 
     def publish_validated_signal(self, **kw) -> dict:
         self.published.append(kw)
@@ -102,7 +103,7 @@ def _refresh(offset: int = 7200):
     def fn():
         now = time.time()
         return {"server_offset_sec": offset, "newest_tick_server": int(now) + offset, "bars": 10,
-                "open_ai_symbols": set()}
+                "open_ai_symbols": set(), "account": {"login": 111}}
     return fn
 
 
@@ -143,7 +144,7 @@ def test_cycle_skips_on_kill_switch_and_dead_ea(in_tmp) -> None:
 def test_cycle_skips_when_market_closed(in_tmp) -> None:
     def stale_feed():
         return {"server_offset_sec": 7200, "newest_tick_server": int(time.time()) + 7200 - 3 * 86400,
-                "bars": 0, "open_ai_symbols": set()}
+                "bars": 0, "open_ai_symbols": set(), "account": {"login": 111}}
     res = ap.run_cycle(_FakeBridge(str(in_tmp)), ap.AutopilotState(), scan_fn=lambda: None, refresh_fn=stale_feed)
     assert res.status == "SKIPPED" and "market closed" in res.reason
 
@@ -161,3 +162,14 @@ def test_state_roundtrip(in_tmp) -> None:
     ap.AutopilotState(enabled=True, execution_mode="LIMITED_DEMO_AUTO_EXECUTION").save(p)
     st = ap.AutopilotState.load(p)
     assert st.enabled and st.execution_mode == "LIMITED_DEMO_AUTO_EXECUTION"
+
+
+def test_cycle_refuses_ea_of_another_account(in_tmp) -> None:
+    """Multi-broker: the EA on this bridge folder must run on the account this profile is connected to."""
+    bridge = _FakeBridge(str(in_tmp))
+    bridge.login = 222
+    called = []
+    res = ap.run_cycle(bridge, ap.AutopilotState(), scan_fn=lambda: called.append(1), refresh_fn=_refresh())
+    assert res.status == "SKIPPED" and "222" in res.reason and not called and not bridge.published
+    assert ap.account_guard({"login": 5}, 5) is None
+    assert ap.account_guard({}, 5) is not None

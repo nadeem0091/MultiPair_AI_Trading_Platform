@@ -113,7 +113,13 @@ class AutonomousStrategyCreatorAndLearner:
         )
 
     def sync_and_learn_from_mt5_closed_trades(self, lookback_days: int = 30) -> Dict[str, Any]:
-        if mt5 is None or not mt5.initialize():
+        if mt5 is None:
+            return {"synced_deals": 0, "updated_strategies": 0}
+        # Multi-broker: connect to this profile's terminal, never "whichever terminal is open"
+        from core.profiles import configured_terminal_path
+        term = configured_terminal_path()
+        ok = mt5.initialize(path=term) if term and term != "AUTO_DETECT" else mt5.initialize()
+        if not ok:
             return {"synced_deals": 0, "updated_strategies": 0}
         if is_enabled("module7_position_aggregation"):
             return self._sync_positions_aggregated(lookback_days)

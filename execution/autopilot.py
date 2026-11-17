@@ -145,6 +145,21 @@ def ea_guard(heartbeat: Dict[str, Any], utc_now: float, max_age: int = EA_HEARTB
     return None
 
 
+def account_guard(heartbeat: Dict[str, Any], python_login: Any) -> Optional[str]:
+    """Refuse when the EA on this bridge folder runs on a different account than Python is connected to.
+
+    With several brokers this catches a terminal attached to the wrong bridge folder (it would
+    execute another account's signals) and a Setup Wizard path pointing at the wrong terminal.
+    """
+    ea_login = heartbeat.get("login")
+    if not ea_login or not python_login:
+        return "account login unknown (EA heartbeat or MT5 account missing)"
+    if int(ea_login) != int(python_login):
+        return (f"EA on this bridge folder is account {ea_login}, but this profile is connected to "
+                f"{python_login}: check InpBridgeFolder / terminal path")
+    return None
+
+
 def select_signals(opportunities: List[Dict[str, Any]], server_now_epoch: float, max_signals: int,
                    open_symbols: Optional[set] = None) -> tuple[List[Dict[str, Any]], int]:
     """AUTHORIZED + fresh + not already open on that symbol, best rank first. Returns (selected, n_stale)."""
@@ -273,6 +288,10 @@ def run_cycle(bridge, state: AutopilotState, scan_fn: Optional[Callable[[], Any]
 
         data = refresh_fn()
         res.server_offset_sec, res.bars_refreshed = data["server_offset_sec"], data["bars"]
+        reason = account_guard(bridge.read_ea_heartbeat(), data.get("account", {}).get("login"))
+        if reason:
+            res.status, res.reason = "SKIPPED", reason
+            return res
         if data["server_offset_sec"] is None or data["newest_tick_server"] - (time.time() + data["server_offset_sec"]) < -TICK_MAX_AGE_SEC:
             res.status, res.reason = "SKIPPED", "market closed or price feed stale"
             return res

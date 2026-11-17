@@ -61,6 +61,11 @@ class MT5Connector:
         return None
 
     def connect(self) -> bool:
+        if self.terminal_path and self.terminal_path != "AUTO_DETECT" and not os.path.isfile(self.terminal_path):
+            # Never fall back to another terminal: with several brokers that would trade the wrong account
+            logger.error("Configured MT5 terminal not found: %s (fix it in the Setup Wizard)", self.terminal_path)
+            self.connected = False
+            return False
         exe_path = self._find_terminal_executable()
         if exe_path:
             logger.info("Connecting to MT5 terminal at: %s", exe_path)

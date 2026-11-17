@@ -13,9 +13,11 @@ from PySide6.QtWidgets import (
     QTableWidgetItem, QHeaderView, QTextEdit, QComboBox, QMessageBox, QFrame
 )
 
+from core import profiles
 from core.bridge_server import AtomicMQL5Bridge
 from core.feature_flags import is_enabled
 from execution import autopilot, kill_switch
+from ui.accounts_dialog import AccountsDialog
 from ui.setup_wizard import PlatformSetupWizard
 
 
@@ -60,7 +62,9 @@ class MultiPairAITradingMainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("MULTI-PAIR AI TRADING PLATFORM — v9.10 Autonomous FTMO Edition")
         self.resize(1480, 880)
-        self.bridge = AtomicMQL5Bridge()
+        self.setWindowTitle(self.windowTitle() + f"  [Account: {profiles.active_profile()}]")
+        # Each account profile has its own bridge folder (EA input InpBridgeFolder)
+        self.bridge = AtomicMQL5Bridge(profiles.current_bridge_dir())
         self.ap_state = autopilot.AutopilotState.load()
         self.ap_last_boundary = None
         self.ap_worker = None
@@ -164,6 +168,10 @@ class MultiPairAITradingMainWindow(QMainWindow):
         self.lbl_top_banner.setStyleSheet("font-size: 15px; font-weight: bold; color: #38BDF8;")
         top_bar.addWidget(self.lbl_top_banner)
         top_bar.addStretch()
+
+        btn_accounts = QPushButton(f"Accounts ({profiles.active_profile()})")
+        btn_accounts.clicked.connect(lambda: AccountsDialog(self).exec())
+        top_bar.addWidget(btn_accounts)
 
         btn_wizard = QPushButton("Setup Wizard")
         btn_wizard.clicked.connect(self.open_setup_wizard)

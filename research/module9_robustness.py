@@ -29,8 +29,7 @@ import pandas as pd
 
 from ai_engine.module9_meta_labeling import BASE_FEATURES, MetaLabeler, build_xy
 from backtester.advanced_validation import block_bootstrap_ci, purged_walk_forward_splits
-from research.run_phase1_validation import non_overlapping
-from research.run_phase2_4_studies import load_dev
+from research.ledger_io import categories, count_trades, load_trades
 
 logger = logging.getLogger("AI_Trading_Platform.M9Robust")
 COLS = ["symbol", "timeframe", "strategy_id", "concept_group", "direction", "bar_idx", "entry_ts", "ea_exit_ts",
@@ -53,9 +52,9 @@ def _top_by(train_vals: np.ndarray, test_vals: np.ndarray, rate: float, high: bo
 
 
 def run(seed: int = 20261117, n_sample: int = 600_000, n_splits: int = 4, max_train: int = 300_000) -> Dict:
-    led = load_dev(COLS)
-    trades = non_overlapping(led, "ea_exit_ts")
-    del led
+    cats = categories()
+    n_pool = count_trades("ea_exit_ts", cats=cats)
+    trades = load_trades(COLS, "ea_exit_ts", sample_rate=min(1.0, 1.15 * n_sample / max(n_pool, 1)), seed=seed, cats=cats)
     d = build_xy(trades)
     feats = BASE_FEATURES + [c for c in d.columns if c.startswith("grp_")]
     d = d.dropna(subset=feats)
@@ -104,7 +103,7 @@ def run(seed: int = 20261117, n_sample: int = 600_000, n_splits: int = 4, max_tr
         logger.info("fold %d: model %s | wide_sl_pips %s | top_sl %s", k, folds[-1]["model"].get("net_r"),
                     folds[-1]["wide_sl_pips_same_rate"].get("net_r"), folds[-1]["top_sl_atr_same_rate"].get("net_r"))
     pos = [f["model"].get("net_r", np.nan) > 0 for f in folds]
-    return {"n_trades_pool": int(len(trades)), "n_sample": int(len(d)), "n_symbols": int(d["symbol"].nunique()),
+    return {"n_trades_pool": int(n_pool), "n_sample": int(len(d)), "n_symbols": int(d["symbol"].nunique()),
             "folds": folds, "model_positive_folds": int(np.sum(pos)), "n_folds": len(folds),
             "model_ci_lo_positive_folds": int(sum(f["model"].get("ci90", [np.nan])[0] > 0 for f in folds))}
 

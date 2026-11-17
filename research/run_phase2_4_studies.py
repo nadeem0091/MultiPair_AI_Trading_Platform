@@ -24,7 +24,7 @@ from ai_engine.module9_meta_labeling import BASE_FEATURES, MetaLabeler, build_xy
 from core.symbol_registry import load_registry
 from data_center.feature_engineer import FeatureEngineer
 from data_center.lake import LAKE_ROOT, read_ohlc
-from research.run_phase1_validation import non_overlapping
+from research.ledger_io import categories, load_trades
 from research.trade_simulator import Bars
 
 logger = logging.getLogger("AI_Trading_Platform.Phase2_4")
@@ -63,6 +63,7 @@ def module8_study(trades: pd.DataFrame) -> Dict:
 
 
 def module9_study(trades: pd.DataFrame, seed: int) -> Dict:
+    """``trades``: a seeded random sample (about 600k) of non-overlapping EA trades with features."""
     d = build_xy(trades)
     feats = BASE_FEATURES + [c for c in d.columns if c.startswith("grp_")]
     d = d.dropna(subset=feats)
@@ -80,12 +81,12 @@ def module9_study(trades: pd.DataFrame, seed: int) -> Dict:
     return out
 
 
-def module10_11_study(trades: pd.DataFrame, reg, seed: int) -> Dict:
-    cut = trades["entry_ts"].quantile(0.5)
-    later = trades[trades["entry_ts"] >= cut]
+def module10_11_study(later: pd.DataFrame, cut: float, reg, seed: int) -> Dict:
+    """``later``: non-overlapping EA trades from the later half (entry >= ``cut``), capped per series."""
     rng = np.random.default_rng(seed)
     exit_rows, regime_rows = [], []
-    for (sym, tf), g in later.groupby(["symbol", "timeframe"]):
+    for (sym, tf), g in later.groupby(["symbol", "timeframe"], observed=True):
+        sym, tf = str(sym), str(tf)
         raw = read_ohlc(sym, tf).rename(columns={"ts_utc": "timestamp_utc"})
         feat = FeatureEngineer.compute_features(raw)
         bars = Bars.from_frame(feat, TF_SEC[tf], "timestamp_utc")
@@ -100,7 +101,7 @@ def module10_11_study(trades: pd.DataFrame, reg, seed: int) -> Dict:
                                          "stab": rg["regime_stability"].to_numpy()[idx], "net_r": g["ea_net_r"].to_numpy()}))
     pol = pd.concat(exit_rows, ignore_index=True)
     exits = {"ALL": summarise(pol.drop(columns="concept_group"))}
-    for grp, gp in pol.groupby("concept_group"):
+    for grp, gp in pol.groupby("concept_group", observed=True):
         exits[grp] = summarise(gp.drop(columns="concept_group"))
     rr = pd.concat(regime_rows, ignore_index=True)
     rr["mult"] = [regime_risk_multiplier(a, b, c) for a, b, c in zip(rr.regime, rr.conf, rr.stab)]
@@ -119,16 +120,25 @@ def main() -> int:
             "fixed_exit_ts", "ea_net_r", "fixed_net_r", "fixed_cost_r", "sl_distance_price", "entry_price", "rr_ratio",
             "f_adx", "f_atr_pct", "f_bbw_atr", "f_vol_ratio", "f_close_pos", "f_ema50_dist", "f_ema200_dist",
             "f_macd_norm", "f_body_atr", "f_hour", "f_weekday", "f_atr_rank"]
-    led = load_dev(cols)
-    trades = non_overlapping(led, "ea_exit_ts")
-    del led
-    logger.info("non-overlapping dev trades: %d", len(trades))
-    out = {"n_trades": int(len(trades))}
-    out["module8"] = module8_study(trades)
+    cats = categories()
+    # Pass 1 (light columns, all trades): Module 8 and the counts
+    light = load_trades(["symbol", "timeframe", "strategy_id", "concept_group", "entry_ts", "ea_exit_ts", "ea_net_r"],
+                        "ea_exit_ts", cats=cats)
+    n_all = len(light)
+    cut = float(light["entry_ts"].quantile(0.5))
+    logger.info("non-overlapping dev trades: %d", n_all)
+    out = {"n_trades": int(n_all)}
+    out["module8"] = module8_study(light)
+    del light
     logger.info("module 8 done: %s", {k: v for k, v in out["module8"].items() if "weight" in k})
-    out["module9"] = module9_study(trades, seed)
+    # Pass 2 (features, ~700k random sample): Module 9
+    sample = load_trades(cols, "ea_exit_ts", sample_rate=min(1.0, 700_000 / max(n_all, 1)), seed=seed, cats=cats)
+    out["module9"] = module9_study(sample, seed)
+    del sample
     logger.info("module 9 done")
-    out.update(module10_11_study(trades, load_registry(), seed))
+    # Pass 3 (later half, 20k per series): Modules 10 / 11
+    later = load_trades(cols, "ea_exit_ts", min_entry_ts=int(cut), per_series_cap=20_000, seed=seed, cats=cats)
+    out.update(module10_11_study(later, cut, load_registry(), seed))
     logger.info("modules 10/11 done")
     with open(os.path.join("reports", "phase2_4_studies.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, indent=2, default=float)

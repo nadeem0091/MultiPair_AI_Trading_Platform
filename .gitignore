@@ -11,3 +11,4 @@ reports/
 *.log
 dist_next/
 build_next/
+profiles/

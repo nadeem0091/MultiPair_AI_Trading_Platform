@@ -11,7 +11,12 @@ if os.path.isdir(PLATFORM_ROOT):
     if PLATFORM_ROOT not in sys.path:
         sys.path.insert(0, PLATFORM_ROOT)
 
-from ui.main_window import MultiPairAITradingMainWindow
+from core import profiles  # noqa: E402
+
+# Multi-broker: "--profile <name>" runs this instance in profiles/<name> with its own bridge folder
+profiles.activate(sys.argv)
+
+from ui.main_window import MultiPairAITradingMainWindow  # noqa: E402
 
 
 def main() -> int:

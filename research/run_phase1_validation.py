@@ -25,6 +25,7 @@ from backtester.advanced_validation import (
 from data_center.lake import LAKE_ROOT
 from research.manifest import ExperimentManifest, TrialsLog, load_research_config
 from data_center.lake import snapshot_hash
+from research.ledger_io import categories, load_trades
 
 PRIOR_TRIALS = 96 * 28 * 2 + 5 * 7          # earlier Module 7 + Module 6 searches on this platform
 COLUMNS = ["symbol", "timeframe", "strategy_id", "concept_group", "direction", "entry_ts", "fixed_exit_ts",
@@ -64,26 +65,35 @@ def monthly_matrix(df: pd.DataFrame, key: str, r_col: str) -> pd.DataFrame:
     return df.assign(month=m).pivot_table(index="month", columns=key, values=r_col, aggfunc="mean").fillna(0.0)
 
 
-def evaluate(policy: str, led: pd.DataFrame, n_trials: int, gate: PromotionGate, seed: int) -> Dict:
+def _unit_categorical(trades: pd.DataFrame) -> pd.Categorical:
+    """'strategy|TF' as a categorical (no per-row string building on 10 M+ rows)."""
+    gb = trades.groupby(["strategy_id", "timeframe"], observed=True, sort=True)
+    labels = [f"{a}|{b}" for a, b in gb.size().index]
+    return pd.Categorical.from_codes(gb.ngroup().to_numpy(), categories=labels)
+
+
+def evaluate(policy: str, led: pd.DataFrame, n_trials: int, gate: PromotionGate, seed: int,
+             prefiltered: bool = False) -> Dict:
+    """``prefiltered=True``: ``led`` is already non-overlapping for this policy (``ledger_io.load_trades``)."""
     r_col, x_col = f"{policy}_net_r", f"{policy}_exit_ts"
-    trades = non_overlapping(led, x_col)
-    trades["unit"] = trades["strategy_id"] + "|" + trades["timeframe"]
-    cell = trades.groupby(["strategy_id", "symbol", "timeframe"])[r_col].apply(sharpe_per_trade)
+    trades = led if prefiltered else non_overlapping(led, x_col)
+    trades["unit"] = _unit_categorical(trades)
+    cell = trades.groupby(["strategy_id", "symbol", "timeframe"], observed=True)[r_col].apply(sharpe_per_trade)
     var_sr = float(np.nanvar(cell.to_numpy()))
     pbo = pbo_cscv(monthly_matrix(trades, "unit", r_col).to_numpy(), n_blocks=10)
 
     # Walk-forward OOS of a fixed rule: the selection is the trial, so OOS = after the first 30% of time
     t_cut = np.quantile(trades["entry_ts"], 0.30)
     results = []
-    for unit, g in trades.groupby("unit"):
+    for unit, g in trades.groupby("unit", observed=True):
         g = g.sort_values("entry_ts")
         oos = g[g["entry_ts"] >= t_cut]
         day = oos["entry_ts"].to_numpy() // 86400
         mc = monte_carlo_breach(day, oos[r_col].to_numpy(), 0.5, 3.8, 8.0, horizons=(20, 30, 60), n_sims=2000, seed=seed) if len(oos) else {}
         p30 = mc.get("30d", {}).get("p_any_breach")
-        res = promotion_decision(unit, oos[r_col].to_numpy(), n_trials, var_sr, pbo["pbo"], p30, gate, seed)
+        res = promotion_decision(str(unit), oos[r_col].to_numpy(), n_trials, var_sr, pbo["pbo"], p30, gate, seed)
         # Cross-pair stability: share of pairs with positive OOS expectancy, and IS-half -> OOS-half agreement
-        per_pair = oos.groupby("symbol")[r_col].mean()
+        per_pair = oos.groupby("symbol", observed=True)[r_col].mean()
         rng = np.random.default_rng(seed)
         agree = []
         syms = per_pair.index.to_numpy()
@@ -127,9 +137,14 @@ def old_method_check(led: pd.DataFrame, r_col: str) -> List[Dict]:
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(message)s", handlers=[logging.StreamHandler(sys.stdout)])
     cfg = load_research_config()
-    led = load_ledger("dev")
-    logger.info("dev ledger rows: %d", len(led))
-    n_cells = led.groupby(["strategy_id", "symbol", "timeframe"]).ngroups
+    cats = categories()
+    per_policy = {}
+    for policy in ("ea", "fixed"):
+        cols = ["symbol", "timeframe", "strategy_id", "concept_group", "entry_ts", f"{policy}_exit_ts",
+                f"{policy}_net_r", "fixed_cost_r"]
+        per_policy[policy] = load_trades(cols, f"{policy}_exit_ts", "dev", cats=cats)
+        logger.info("%s non-overlapping dev trades: %d", policy, len(per_policy[policy]))
+    n_cells = per_policy["ea"].groupby(["strategy_id", "symbol", "timeframe"], observed=True).ngroups
     n_trials = n_cells + PRIOR_TRIALS
     gate = PromotionGate()
     man = ExperimentManifest("phase1_promotion", snapshot_hash(), "fe-v1+ml8", "engine60-v4.0.0-no-overrides", "none",
@@ -137,10 +152,11 @@ def main() -> int:
                              "FTMO_2STEP_USD", "FTMO-Demo NY_CLOSE", notes=f"n_trials={n_trials}")
     out = {"experiment_id": man.experiment_id, "n_trials": n_trials, "gate": gate.__dict__, "policies": {}}
     for policy in ("ea", "fixed"):
-        out["policies"][policy] = evaluate(policy, led, n_trials, gate, int(cfg["random_seed"]))
+        out["policies"][policy] = evaluate(policy, per_policy[policy], n_trials, gate, int(cfg["random_seed"]),
+                                           prefiltered=True)
         dec = pd.Series([r["decision"] for r in out["policies"][policy]["results"]]).value_counts().to_dict()
         logger.info("%s policy decisions: %s", policy, dec)
-    out["old_method_top25_on_dev"] = old_method_check(non_overlapping(led, "ea_exit_ts"), "ea_net_r")
+    out["old_method_top25_on_dev"] = old_method_check(per_policy["ea"], "ea_net_r")
     tl = TrialsLog()
     tl.log(man.experiment_id, [{"trial_key": f"{r['key']}|{p}", "strategy_id": r["key"].split("|")[0],
                                 "timeframe": r["key"].split("|")[1], "period": "dev_oos",
