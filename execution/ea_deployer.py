@@ -67,7 +67,8 @@ _RESULT_RE = re.compile(r"(\d+)\s+errors?,\s+(\d+)\s+warnings?", re.I)
 def compile_ea(metaeditor: str, src: str, log_path: str, timeout: int = 180) -> Dict[str, Any]:
     if os.path.exists(log_path):
         os.remove(log_path)
-    subprocess.run([metaeditor, f"/compile:{src}", f"/log:{log_path}"], timeout=timeout,
+    # MetaEditor wants /compile:"path" (quoting the whole switch fails for paths with spaces)
+    subprocess.run(f'"{metaeditor}" /compile:"{src}" /log:"{log_path}"', timeout=timeout,
                    capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     text = ""
     if os.path.isfile(log_path):

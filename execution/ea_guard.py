@@ -143,9 +143,17 @@ def _ea_verdicts() -> Dict[Tuple[int, int], str]:
     try:
         with open(os.path.join(root_dir(), "reports", "ea_analysis.json"), "r", encoding="utf-8-sig") as f:
             a = json.load(f)
-        return {(int(e["login"]), int(e["magic"])): e["all"].get("verdict", "") for e in a.get("eas", [])}
+        live = {(int(e["login"]), int(e["magic"])): e["all"].get("verdict", "") for e in a.get("eas", [])}
     except (OSError, ValueError, KeyError):
-        return {}
+        live = {}
+    try:                       # backtest verdict of an uploaded EA until its live trades decide
+        from execution.ea_shadow_tester import backtest_verdicts
+        for k, v in backtest_verdicts().items():
+            if live.get(k) in (None, "", "NOT_ENOUGH_TRADES"):
+                live[k] = v
+    except Exception:  # noqa: BLE001
+        pass
+    return live
 
 
 def _avoid_cells() -> List[Dict[str, Any]]:

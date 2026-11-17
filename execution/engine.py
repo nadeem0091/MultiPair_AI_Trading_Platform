@@ -5,7 +5,8 @@ Every second:
 
 * bridge heartbeat (every 3 s) with the execution mode from ``config/autopilot.json``;
 * commands from the GUI in ``config/engine_cmd.json``: ``run_now``, ``pause_until``, ``lab_jobs``, ``stop``;
-* COPY-mode trades queued by EA guards in ``config/copy_queue.jsonl`` -> published on this account's bridge;
+* COPY-mode trades queued by EA guards in ``config/copy_queue.jsonl`` and entries of routed EAs
+  (``ea_router``) -> published on this account's bridge;
 * the autopilot cycle (once per closed M15 candle) in a worker thread;
 * default profile only: the EA Lab schedule (monitor hourly, Strategy Lab + EA improve daily).
 
@@ -176,6 +177,11 @@ class Engine:
             self.last_hb = now
 
         copies = drain_copy_queue()
+        try:                                        # entries of routed (backtest-validated) EAs
+            from execution.ea_router import collect_requests
+            copies += collect_requests(self.bridge.bridge_dir)
+        except Exception:  # noqa: BLE001
+            logger.exception("routed EA requests failed")
         if copies:
             from execution import kill_switch
             if kill_switch.status(self.bridge.bridge_dir).get("block_entries"):

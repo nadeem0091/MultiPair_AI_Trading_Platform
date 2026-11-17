@@ -134,7 +134,16 @@ def _insights(a: Dict[str, Any]) -> List[str]:
 def run(store=None, path: str = REPORT_PATH) -> Dict[str, Any]:
     from execution.terminal_monitor import EAPerformanceStore
     store = store or EAPerformanceStore()
-    res = analyze(store.positions(), store.accounts())
+    pos, acc = store.positions(), store.accounts()
+    try:                       # backtests of uploaded EAs (login < 0) are evidence too
+        from execution.ea_shadow_tester import backtest_positions
+        bpos, bacc = backtest_positions()
+        if not bpos.empty:
+            pos = pd.concat([pos, bpos[[c for c in bpos.columns if c in pos.columns or pos.empty]]], ignore_index=True)
+            acc = pd.concat([acc, bacc], ignore_index=True)
+    except Exception:  # noqa: BLE001 - live analysis must not depend on backtests
+        pass
+    res = analyze(pos, acc)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     with open(path + ".tmp", "w", encoding="utf-8") as f:
         json.dump(res, f, indent=2, default=float)

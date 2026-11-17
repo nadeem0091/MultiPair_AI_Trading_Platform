@@ -4,6 +4,22 @@ All entries below 0-A are behind feature flags that default **OFF** (`config/fea
 `gui_kill_switch` (safety, ON). Research code (lake, ledger, validation) never touches live trading.
 Results and before/after numbers: `docs/PHASE_0B_TO_4_REPORT.md`.
 
+## [Upload EA -> test on every account -> AI bridge] 2026-11-17
+- `execution/ea_shadow_tester.py`: an uploaded EA (.mq5 or .ex5) is backtested on every account's own broker data, with no questions asked.
+  - Each account gets a portable tester copy of its terminal (`tester_terminals/<profile>`). The live terminal keeps trading.
+  - The copy logs in with the saved login and downloads that broker's M1 history. It has no charts and AutoTrading is off.
+  - Report deals are paired FIFO into trades. Strategy names come from the order comment and map to magic numbers from the source.
+  - Each strategy gets the same statistics and verdict as live EAs, and a shadow status: EDGE -> SHADOW_PASS, LOSING -> BLOCK, otherwise WATCH.
+  - Trades are stored in `database/ea_backtest.sqlite` as login `-<login>`. The EA analysis (and so the AI EA optimizer) includes them.
+  - The EA guard uses the backtest verdict until there are enough live trades.
+- `execution/ea_router.py` and `mql5_bridge/AI_Route.mqh`: SHADOW_PASS strategies are routed into the AI execution bridge.
+  - A routed build `<EA>_AI` replaces `CTrade`/`OrderSend`, so the EA never trades. It writes a request per entry of a validated strategy to `<bridge>/ea_requests`.
+  - The routed build runs in a signal terminal copy with AutoTrading off. Nothing needs to be attached in the live terminal.
+  - The account's engine sizes each request (strategy risk %, account specs), drops stale ones, and publishes it through the normal path (news filter, kill switch, live sizer).
+  - The AI bridge EA opens the trade with a routed AI magic (967000-967999). Decisions are logged in `logs/ea_routes.jsonl`.
+- EA Lab -> My EAs: one "Upload my EA" button. It shows per account and per strategy: trades, win %, net, PF, verdict and shadow status.
+- `ea_deployer.compile_ea`: `/compile:"path"` quoting, so EA file names with spaces compile.
+
 ## [Attached-EA adoption & GUI fit] 2026-11-17
 - `execution/ea_discovery.py`: reads the EA attached in an account's MT5 terminal from the terminal's own files.
   - Chart profiles (`MQL5/Profiles/Charts/*/*.chr`) give the symbol, timeframe, EA name and inputs.

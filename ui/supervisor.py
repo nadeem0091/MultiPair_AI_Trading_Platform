@@ -60,6 +60,11 @@ class Supervisor:
                     sync_profile(info["dir"])
                 except Exception:  # noqa: BLE001 - discovery must never stop the engines
                     pass
+                try:                          # signal terminal of routed (backtest-validated) EAs
+                    from execution.ea_router import ensure_running
+                    ensure_running(info["name"], info["dir"])
+                except Exception:  # noqa: BLE001
+                    pass
         for info in profiles.list_profiles():
             name = info["name"]
             wanted = ["engine"] + (["guard"] if guard_needed(info["dir"]) else [])
@@ -73,6 +78,12 @@ class Supervisor:
     def stop_all(self, wait_sec: float = 15.0) -> None:
         for info in profiles.list_profiles():
             send_command(info["dir"], stop=True)
+            try:
+                from execution.ea_router import signal_dir, stop_signal_terminal
+                if os.path.isdir(signal_dir(info["name"])):
+                    stop_signal_terminal(info["name"])
+            except Exception:  # noqa: BLE001
+                pass
             gp = _pid(info["dir"], "guard")
             if gp and pid_alive(gp):
                 try:

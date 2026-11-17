@@ -274,64 +274,81 @@ class EALabDialog(QDialog):
         return w
 
     def _tab_my_eas(self) -> QWidget:
-        from execution.ea_tester import load_registry
+        from execution.ea_shadow_tester import BT_REPORT
         w = QWidget()
         lay = QVBoxLayout(w)
-        lay.addWidget(QLabel("Give the platform your own EA (.mq5 or .ex5). It installs it into the MT5 terminals you "
-                             "choose (MQL5\\Experts\\MyEAs), compiles it, and backtests it with the MT5 Strategy Tester. "
-                             "Attach it to a chart to trade; its trades then appear under 'EAs' and can be filtered "
-                             "in 'EA Filter'."))
+        lay.addWidget(QLabel(
+            "Upload your EA (.mq5 or .ex5). It does NOT need to be attached in any MT5: the platform backtests it on "
+            "each account's own broker data (FTMO, Exness, ...) in a separate tester copy of that account's terminal "
+            "(the live terminal keeps trading). Every trade goes into shadow validation: per strategy the same "
+            "statistics and verdict as live EAs (EDGE -> SHADOW_PASS, LOSING -> BLOCK, else WATCH). The trades feed "
+            "the EA analysis and the AI EA's learned rules, and the EA guard uses the verdicts when this EA trades live. "
+            "Strategies with SHADOW_PASS are routed into the AI execution bridge of that account: a routed copy of "
+            "your EA runs in a signal terminal with AutoTrading off and the AI bridge EA executes its entries."))
         row = QHBoxLayout()
-        add = QPushButton("Add my EA file...")
+        add = QPushButton("Upload my EA (tests on all accounts)...")
+        add.setStyleSheet("background-color: #0E7490; color: #FFFFFF;")
         add.clicked.connect(self._add_ea)
         row.addWidget(add)
-        bt = QPushButton("Backtest selected EA...")
-        row.addWidget(bt)
+        again = QPushButton("Re-test selected EA")
+        row.addWidget(again)
         row.addStretch()
         lay.addLayout(row)
-        reg = load_registry().get("eas", {})
-        rows, names = [], []
-        for name, e in reg.items():
-            last = (e.get("tests") or [{}])[-1]
-            m = last.get("metrics", {})
-            rows.append([name, ", ".join(f"{os.path.basename(k)}: {v}" for k, v in e.get("installed", {}).items()),
-                         f"{last.get('symbol', '')} {last.get('period', '')} {last.get('from', '')}-{last.get('to', '')}",
-                         last.get("status", ""), m.get("total_net_profit", ""), m.get("profit_factor", ""),
-                         m.get("total_trades", ""), m.get("equity_dd_max", ""), m.get("expected_payoff", "")])
-            names.append(name)
-        t = _table(["EA", "Installed", "Last test", "Status", "Net profit", "PF", "Trades", "Equity DD max",
-                    "Expected payoff"], rows)
+        rep = _load(_root(BT_REPORT)).get("eas", {})
+        rows, files = [], []
+        for name, run in rep.items():
+            for prof, acc in run.get("accounts", {}).items():
+                base = [name, prof, f"{run.get('period')} {run.get('from')}-{run.get('to')}"]
+                if acc.get("status") != "OK":
+                    rows.append(base + ["ALL", "", acc.get("status"), "", "", "", "", acc.get("error", "")[:80]])
+                    files.append(run.get("file"))
+                    continue
+                for strat, st in [("ALL", acc.get("all", {}))] + sorted(acc.get("strategies", {}).items()):
+                    rows.append(base + [strat, st.get("magic") or "", st.get("trades", 0),
+                                        "--" if st.get("win_rate") is None else f"{st['win_rate'] * 100:.0f}%",
+                                        _fmt(st.get("net_pct"), 2) + "%" if st.get("net_pct") is not None else "--",
+                                        _fmt(st.get("expectancy_pct")) + "%" if st.get("expectancy_pct") is not None else "--",
+                                        "--" if st.get("profit_factor") is None else f"{st['profit_factor']:.2f}",
+                                        f"{st.get('verdict', '')} {st.get('shadow', '')}".strip()])
+                    files.append(run.get("file"))
+        t = _table(["EA", "Account", "Test", "Strategy", "Magic", "Trades", "Win%", "Net % dep", "Avg/trade",
+                    "PF", "Verdict / shadow"], rows)
         t.setSelectionBehavior(QTableWidget.SelectRows)
-        bt.clicked.connect(lambda: self._backtest(names[t.currentRow()] if 0 <= t.currentRow() < len(names) else None))
+        again.clicked.connect(lambda: self._validate(files[t.currentRow()]) if 0 <= t.currentRow() < len(files)
+                              else QMessageBox.information(self, "Re-test", "Select a row first."))
         lay.addWidget(t)
         return w
 
     def _add_ea(self) -> None:
-        from execution.ea_deployer import terminal_data_dirs
-        from execution.ea_tester import install_ea
         path, _ = QFileDialog.getOpenFileName(self, "Your EA", "", "MT5 Expert (*.mq5 *.ex5)")
-        if not path:
+        if path:
+            self._validate(path)
+
+    def _validate(self, path) -> None:
+        """Backtest on every connected account (FTMO, Exness, ...), no questions; route what passes."""
+        from execution.ea_shadow_tester import validate_ea
+        if not path or not os.path.isfile(path):
+            QMessageBox.warning(self, "EA", f"File not found: {path}")
             return
-        terms = terminal_data_dirs()
-        d = QDialog(self)
-        d.setWindowTitle("Install into which terminals?")
-        v = QVBoxLayout(d)
-        checks = []
-        for t in terms:
-            c = QCheckBox(t["install_dir"])
-            c.setChecked(True)
-            v.addWidget(c)
-            checks.append(c)
-        ok = QPushButton("Install")
-        ok.clicked.connect(d.accept)
-        v.addWidget(ok)
-        if not d.exec():
-            return
-        targets = [t for t, c in zip(terms, checks) if c.isChecked()]
-        self.status.setText(f"Installing {os.path.basename(path)} into {len(targets)} terminals...")
-        self._start(lambda: install_ea(path, targets),
-                    lambda r: self.status.setText(f"{r.get('name', '')}: " + "; ".join(
-                        f"{os.path.basename(k)} {v}" for k, v in r.get("results", {}).items()) if "results" in r else str(r)))
+        names = [p["name"] for p in profiles.list_profiles()]
+        self.status.setText(f"Testing {os.path.basename(path)} on every account ({', '.join(names)}) with its own broker "
+                            "data. A tester copy of each terminal opens, tests and closes by itself; this takes a while. "
+                            "Strategies that pass go into the AI execution bridge automatically.")
+        self._start(lambda: validate_ea(path),
+                    lambda r: (self.status.setText(self._validate_summary(r)), self.refresh()))
+
+    @staticmethod
+    def _validate_summary(r: Dict[str, Any]) -> str:
+        if r.get("status") == "ERROR":
+            return f"Backtest failed: {r.get('error')}"
+        parts = []
+        for prof, acc in r.get("accounts", {}).items():
+            a = acc.get("all", {})
+            parts.append(f"{prof}: {acc.get('status')} {a.get('trades', 0)} trades, {a.get('verdict', acc.get('error', ''))}")
+        routing = r.get("routing", {})
+        if routing:
+            parts.append("AI bridge: " + "; ".join(f"{k}: {v}" for k, v in routing.items()))
+        return f"{r.get('ea')}: " + " | ".join(parts)
 
     def _backtest(self, name) -> None:
         from execution.ea_tester import backtest
