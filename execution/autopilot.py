@@ -198,13 +198,10 @@ def select_signals(opportunities: List[Dict[str, Any]], server_now_epoch: float,
     return out, stale
 
 
-def publish_items(bridge, items: List[Dict[str, Any]]) -> List[str]:
-    """Publish opportunities exactly like the GUI button did (same parameters)."""
-    ids = []
-    for item in items:
-        c = item.get("consensus", {})
-        pred = item.get("prediction", {})
-        res = bridge.publish_validated_signal(
+def item_to_signal(item: Dict[str, Any]) -> Dict[str, Any]:
+    c = item.get("consensus", {})
+    pred = item.get("prediction", {})
+    return dict(
             symbol=c.get("symbol", "EURUSD"),
             direction=c.get("final_action", "BUY"),
             strategy_id=c.get("lead_strategy_id", "S01"),
@@ -219,9 +216,33 @@ def publish_items(bridge, items: List[Dict[str, Any]]) -> List[str]:
             portfolio_risk_authorized=True,
             decision_reason=c.get("decision_reason", "AI Authorized"),
         )
+
+
+SIZING_NOTES: List[str] = []
+
+
+def publish_signals(bridge, sigs: List[Dict[str, Any]], data: Optional[Dict[str, Any]] = None,
+                    p_wins: Optional[List[Optional[float]]] = None) -> List[str]:
+    """Size with the account policy (flag live_position_sizer, needs a refresh with risk data), then publish."""
+    from core.feature_flags import is_enabled
+    if data and "risk" in data and is_enabled("live_position_sizer") and sigs:
+        from execution.live_sizer import size_signals
+        sigs, notes, cb = size_signals(sigs, data, p_wins)
+        SIZING_NOTES[:] = notes
+        if cb == "FLATTEN":
+            kill_switch.engage("circuit breaker: daily room almost used", flatten=True, bridge_dir=bridge.bridge_dir)
+    ids = []
+    for sig in sigs:
+        res = bridge.publish_validated_signal(**sig)
         if res.get("published"):
             ids.append(res["signal_id"])
     return ids
+
+
+def publish_items(bridge, items: List[Dict[str, Any]], data: Optional[Dict[str, Any]] = None) -> List[str]:
+    """Publish AI opportunities (same parameters as the old GUI button), sized by the live sizer."""
+    p_wins = [i.get("prediction", {}).get("calibrated_win_prob") for i in items]
+    return publish_signals(bridge, [item_to_signal(i) for i in items], data, p_wins)
 
 
 def log_cycle(res: CycleResult, path: str = LOG_FILE) -> None:
@@ -267,6 +288,8 @@ def refresh_market_data(timeframes=REFRESH_TFS, num_bars: int = 300) -> Dict[str
         t = mt5.symbol_info_tick(sp.broker_symbol)
         ticks.append(int(t.time) if t is not None else 0)
     offset = measured_server_offset(ticks, time.time())
+    from execution.live_sizer import account_risk_snapshot
+    risk = account_risk_snapshot(mt5, offset or 0)
 
     store = DuckDBStore()
     try:
@@ -275,7 +298,7 @@ def refresh_market_data(timeframes=REFRESH_TFS, num_bars: int = 300) -> Dict[str
     finally:
         store.close()
     return {"server_offset_sec": offset, "newest_tick_server": max(ticks) if ticks else 0,
-            "bars": sum(int(r.get("stored_bars", 0)) for r in res), "account": readiness["account"],
+            "bars": sum(int(r.get("stored_bars", 0)) for r in res), "account": readiness["account"], "risk": risk,
             "open_ai_symbols": _open_ai_symbols(mt5)}
 
 
@@ -326,12 +349,7 @@ def _publish_lab(bridge, state: AutopilotState, data: Dict[str, Any], server_now
     except Exception:  # noqa: BLE001 - lab signals are additive; never break the AI cycle
         logger.exception("lab signals failed")
         return []
-    ids = []
-    for sig in sigs[:room]:
-        r = bridge.publish_validated_signal(**sig)
-        if r.get("published"):
-            ids.append(r["signal_id"])
-    return ids
+    return publish_signals(bridge, sigs[:room], data)
 
 
 def _run_cycle(bridge, state: AutopilotState, scan_fn: Optional[Callable[[], Any]],
@@ -376,7 +394,7 @@ def _run_cycle(bridge, state: AutopilotState, scan_fn: Optional[Callable[[], Any
                                                     data.get("open_ai_symbols"), _insight_avoid_cells(),
                                                     data["server_offset_sec"], skipped)
         res.skipped_insight = len(skipped)
-        res.published_ids = publish_items(bridge, chosen)
+        res.published_ids = publish_items(bridge, chosen, data)
         res.published = len(res.published_ids)
         lab_ids = _publish_lab(bridge, state, data, server_now, res.published,
                                {c.get("consensus", {}).get("symbol") for c in chosen})

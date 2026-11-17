@@ -33,6 +33,8 @@ DEFAULT_FLAGS: Dict[str, bool] = {
     "module7_position_aggregation": True,   # learn from one net R per MT5 position, not per deal
     # --- Phase 3.5 (safety, default ON like Phase 0-A: the button only writes KILL_SWITCH.json) ---
     "gui_kill_switch": True,
+    # --- Live risk (audit R-1..R-3): Phase 3 sizer on every published signal ---
+    "live_position_sizer": True,
 }
 
 _cache: Optional[Dict[str, bool]] = None

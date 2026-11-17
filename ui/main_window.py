@@ -482,7 +482,7 @@ class MultiPairAITradingMainWindow(QMainWindow):
         # Only signals built on the latest closed candle; the EA still applies its own limits
         chosen, stale = autopilot.select_signals(opps, server_now, max_signals=len(opps),
                                                  open_symbols=self.last_refresh.get("open_ai_symbols"))
-        published_cnt = len(autopilot.publish_items(self.bridge, chosen))
+        published_cnt = len(autopilot.publish_items(self.bridge, chosen, self.last_refresh))
 
         self.refresh_all_views()
         QMessageBox.information(

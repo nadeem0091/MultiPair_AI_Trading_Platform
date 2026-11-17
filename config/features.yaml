@@ -24,3 +24,6 @@ module7_position_aggregation: true    # Module 7 learns one trade per MT5 positi
 
 # --- Phase 3.5 (safety: default ON; the button only writes KILL_SWITCH.json after confirmation) ---
 gui_kill_switch: true
+
+# --- Live risk (audit R-1..R-3): Phase 3 position sizer + circuit breaker on every published signal ---
+live_position_sizer: true
