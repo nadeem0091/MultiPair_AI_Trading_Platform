@@ -4,6 +4,20 @@ All entries below 0-A are behind feature flags that default **OFF** (`config/fea
 `gui_kill_switch` (safety, ON). Research code (lake, ledger, validation) never touches live trading.
 Results and before/after numbers: `docs/PHASE_0B_TO_4_REPORT.md`.
 
+## [Autopilot] 2026-11-17: Hands-free scan + publish, and a stale-candle fix
+- **Bug fixed (live).** "Run Live AI Scan Now" never refreshed market data or the account balance; it re-used the bars from the last Phase 3 run. On 2026-11-17 at 06:36 UTC, 4 orders were built on M15 bars from 2026-11-16 11:30 server time, about 19 h old. NZDCAD was rejected with "invalid stops" because price had already passed its SL.
+  - The scan button now refreshes the account and the latest **closed** M15/H1/H4 candles first.
+  - The publish button only sends signals built on the most recent closed candle. It also refuses when the kill switch is on.
+- `execution/autopilot.py` + **Start Autopilot** button. One cycle runs per closed M15 candle (+20 s): refresh → AI scan → publish up to 3 fresh AUTHORIZED signals, skipping symbols that already have an open AI position.
+  - A cycle is skipped when the kill switch is on, the EA heartbeat is older than 60 s, the EA loss floor is active, or the market is closed.
+  - The kill switch is checked in Python, so it also works with EA v9.60.
+  - The scan runs in a worker thread, so the GUI stays responsive.
+  - Each cycle is logged to `logs/autopilot.jsonl`.
+  - The autopilot never changes the execution mode. Its on/off state and the mode it was started with persist in `config/autopilot.json` across restarts. It is **OFF** until the button is pressed.
+- The server-time offset is measured from live ticks, so freshness checks work for any broker (FTMO UTC+2/+3, Exness UTC+0).
+- `MultiPairOHLCCollector.collect_*` gain `closed_only`; `None` keeps the flag behaviour.
+- Tests: `tests/test_autopilot.py` (11), including the exact 19-hour-old-candle case. 133/133 pass.
+
 ## [Phase 4] 2026-11-17: Exits, monitoring, operations
 - `ai_engine/module11_exit_optimizer.py`: 10 exit policies vs the fixed 1:3 baseline on identical entries. EA and fixed policies reproduce the simulator to 1e-12.
 - `ai_engine/module12_model_drift_monitor.py`: PSI, Brier, log loss, ECE, PF, expectancy, drawdown, slippage and live-vs-backtest divergence, escalating OK → REDUCE_WEIGHT → PAUSE → DISABLE. No automatic retraining.

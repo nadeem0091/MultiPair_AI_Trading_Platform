@@ -1,6 +1,6 @@
 from __future__ import annotations
 import logging
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 import pandas as pd
 
 try:
@@ -42,6 +42,7 @@ class MultiPairOHLCCollector:
         spec: SymbolSpecification,
         timeframe: str,
         num_bars: int = 1000,
+        closed_only: Optional[bool] = None,
     ) -> Dict[str, Any]:
         tf_const = self.tf_map.get(timeframe.upper())
         if tf_const is None:
@@ -49,7 +50,10 @@ class MultiPairOHLCCollector:
 
         mt5.symbol_select(spec.broker_symbol, True)
         # Flag data_closed_bars_only: start at position 1 so the still-forming bar 0 is never stored (audit L-2)
-        start_pos = 1 if is_enabled("data_closed_bars_only") else 0
+        # closed_only=None follows the flag; the autopilot passes True explicitly.
+        if closed_only is None:
+            closed_only = is_enabled("data_closed_bars_only")
+        start_pos = 1 if closed_only else 0
         if is_enabled("features_long_warmup"):
             num_bars = max(num_bars, LONG_WARMUP_BARS)
         rates = mt5.copy_rates_from_pos(spec.broker_symbol, tf_const, start_pos, num_bars)
@@ -95,10 +99,11 @@ class MultiPairOHLCCollector:
         specs: List[SymbolSpecification],
         timeframes: List[str],
         num_bars: int = 1000,
+        closed_only: Optional[bool] = None,
     ) -> List[Dict[str, Any]]:
         results: List[Dict[str, Any]] = []
         for sp in specs:
             for tf in timeframes:
-                res = self.collect_symbol_timeframe(sp, tf, num_bars=num_bars)
+                res = self.collect_symbol_timeframe(sp, tf, num_bars=num_bars, closed_only=closed_only)
                 results.append(res)
         return results

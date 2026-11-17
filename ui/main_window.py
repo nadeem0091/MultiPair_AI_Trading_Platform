@@ -6,7 +6,7 @@ import sys
 from datetime import datetime, timezone
 from typing import Dict, List, Any
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QThread, QTimer, Signal
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
     QListWidget, QStackedWidget, QLabel, QPushButton, QTableWidget,
@@ -15,8 +15,21 @@ from PySide6.QtWidgets import (
 
 from core.bridge_server import AtomicMQL5Bridge
 from core.feature_flags import is_enabled
-from execution import kill_switch
+from execution import autopilot, kill_switch
 from ui.setup_wizard import PlatformSetupWizard
+
+
+class _AutopilotWorker(QThread):
+    """Runs one autopilot cycle off the GUI thread."""
+
+    done = Signal(dict)
+
+    def __init__(self, bridge: AtomicMQL5Bridge, state: "autopilot.AutopilotState") -> None:
+        super().__init__()
+        self.bridge, self.state = bridge, state
+
+    def run(self) -> None:
+        self.done.emit(autopilot.run_cycle(self.bridge, self.state).to_dict())
 
 
 class MultiPairAITradingMainWindow(QMainWindow):
@@ -48,9 +61,18 @@ class MultiPairAITradingMainWindow(QMainWindow):
         self.setWindowTitle("MULTI-PAIR AI TRADING PLATFORM — v9.10 Autonomous FTMO Edition")
         self.resize(1480, 880)
         self.bridge = AtomicMQL5Bridge()
+        self.ap_state = autopilot.AutopilotState.load()
+        self.ap_last_boundary = None
+        self.ap_worker = None
+        self.ap_last_text = "no cycle yet"
+        self.last_refresh: Dict[str, Any] = {}
 
         self._apply_dark_theme()
         self._build_ui()
+        if self.ap_state.enabled and hasattr(self, "mode_combo"):
+            # Autopilot survives restarts: restore the execution mode it was running with
+            self.mode_combo.setCurrentText(self.ap_state.execution_mode)
+        self._refresh_autopilot_widgets()
         self.refresh_all_views()
 
         # 3-second live heartbeat & UI refresh timer
@@ -157,6 +179,13 @@ class MultiPairAITradingMainWindow(QMainWindow):
         btn_publish.clicked.connect(self.publish_authorized_signals_to_mql5)
         top_bar.addWidget(btn_publish)
 
+        self.btn_autopilot = QPushButton()
+        self.btn_autopilot.clicked.connect(self.toggle_autopilot)
+        top_bar.addWidget(self.btn_autopilot)
+        self.lbl_autopilot = QLabel("")
+        self.lbl_autopilot.setStyleSheet("color: #94A3B8; font-size: 11px;")
+        top_bar.addWidget(self.lbl_autopilot)
+
         if is_enabled("gui_kill_switch"):
             self.btn_kill = QPushButton()
             self.btn_kill.clicked.connect(self.toggle_kill_switch)
@@ -246,12 +275,79 @@ class MultiPairAITradingMainWindow(QMainWindow):
     def _on_execution_mode_changed(self, new_mode: str) -> None:
         self.bridge.execution_mode = new_mode
         self.bridge.send_heartbeat(ai_status=f"MODE_CHANGED_TO_{new_mode}")
+        if getattr(self, "ap_state", None) is not None and self.ap_state.enabled:
+            self.ap_state.execution_mode = new_mode
+            self.ap_state.save()
         self.lbl_top_banner.setText(f"MULTI-PAIR AI TRADING PLATFORM | Mode: {new_mode}")
 
     def _on_timer_tick(self) -> None:
-        self.bridge.send_heartbeat(ai_status="DESKTOP_UI_ONLINE")
+        self.bridge.send_heartbeat(ai_status="AUTOPILOT_ON" if self.ap_state.enabled else "DESKTOP_UI_ONLINE")
         if hasattr(self, "btn_kill"):
             self._refresh_kill_button()
+        self._autopilot_tick()
+
+    # ------------------------------------------------------------------ autopilot
+
+    def _autopilot_tick(self) -> None:
+        if not self.ap_state.enabled or self.ap_worker is not None:
+            self._refresh_autopilot_widgets()
+            return
+        boundary = autopilot.cycle_due(datetime.now(timezone.utc).timestamp(), self.ap_last_boundary)
+        if boundary is not None:
+            self.ap_last_boundary = boundary
+            self.ap_last_text = "scanning..."
+            self.ap_worker = _AutopilotWorker(self.bridge, self.ap_state)
+            self.ap_worker.done.connect(self._on_autopilot_done)
+            self.ap_worker.start()
+        self._refresh_autopilot_widgets()
+
+    def _on_autopilot_done(self, res: Dict[str, Any]) -> None:
+        self.ap_worker = None
+        t = datetime.now().strftime("%H:%M")
+        if res["status"] == "OK":
+            self.ap_last_text = (f"{t}: {res['authorized']} authorized, {res['published']} published"
+                                 + (f", {res['rejected_stale']} stale skipped" if res["rejected_stale"] else ""))
+        else:
+            self.ap_last_text = f"{t}: {res['status']} - {res['reason']}"
+        self._refresh_autopilot_widgets()
+        self.refresh_all_views()
+
+    def _refresh_autopilot_widgets(self) -> None:
+        if not hasattr(self, "btn_autopilot"):
+            return
+        if self.ap_state.enabled:
+            self.btn_autopilot.setText("AUTOPILOT ON - Stop")
+            self.btn_autopilot.setStyleSheet("background-color: #7C3AED; color: #FFFFFF;")
+            nxt = datetime.fromtimestamp(autopilot.next_cycle_epoch(datetime.now(timezone.utc).timestamp())).strftime("%H:%M:%S")
+            self.lbl_autopilot.setText(f"next scan {nxt} | last {self.ap_last_text}")
+        else:
+            self.btn_autopilot.setText("Start Autopilot")
+            self.btn_autopilot.setStyleSheet("background-color: #4B5563; color: #FFFFFF;")
+            self.lbl_autopilot.setText("")
+
+    def toggle_autopilot(self) -> None:
+        if self.ap_state.enabled:
+            self.ap_state.enabled = False
+        else:
+            mode = self.bridge.execution_mode
+            msg = (f"Execution mode: {mode}\n\n"
+                   "Every 15 minutes, just after each M15 candle closes, the platform will:\n"
+                   "  1. refresh account + closed candles from MT5,\n"
+                   "  2. run the AI scan,\n"
+                   f"  3. publish up to {self.ap_state.max_signals_per_cycle} AUTHORIZED signals built on the latest candle.\n\n"
+                   "It skips when the kill switch is on, the EA heartbeat is stale, the EA loss floor is active, "
+                   "or the market is closed. It keeps running after an app restart until you press Stop.\n\n"
+                   "Research note (docs/PHASE_0B_TO_4_REPORT.md): no strategy showed a positive expectancy after "
+                   "costs over 2010-2026. Expect losses in LIMITED mode.")
+            if mode != "SHADOW_VALIDATION_ONLY":
+                msg += "\n\nLIMITED mode: the EA WILL open real orders on this account."
+            if QMessageBox.question(self, "Start Autopilot", msg) != QMessageBox.Yes:
+                return
+            self.ap_state.enabled = True
+            self.ap_state.execution_mode = mode
+            self.ap_last_boundary = None
+        self.ap_state.save()
+        self._refresh_autopilot_widgets()
 
     def _refresh_kill_button(self) -> None:
         st = kill_switch.status(self.bridge.bridge_dir)
@@ -309,6 +405,8 @@ class MultiPairAITradingMainWindow(QMainWindow):
 
     def run_live_ai_scan_pipeline(self) -> None:
         try:
+            # Fresh account + closed candles first; the scan used to re-use the last collected bars
+            self.last_refresh = autopilot.refresh_market_data()
             if getattr(sys, "frozen", False):
                 # Inside the packaged .exe, sys.executable is the .exe itself, so
                 # spawning it would launch a second GUI. Run Phase 5 in-process.
@@ -322,36 +420,27 @@ class MultiPairAITradingMainWindow(QMainWindow):
             QMessageBox.warning(self, "Scan Error", str(exc))
 
     def publish_authorized_signals_to_mql5(self) -> None:
+        if kill_switch.status(self.bridge.bridge_dir).get("block_entries"):
+            QMessageBox.warning(self, "Kill switch", "Kill switch is ON - nothing published.")
+            return
+        offset = self.last_refresh.get("server_offset_sec")
+        if offset is None:
+            QMessageBox.warning(self, "Run scan first", "Run Live AI Scan first (it refreshes the candles).")
+            return
         p5 = self._load_json("reports/phase5_ai_intelligence_report.json")
         opps = p5.get("evaluated_opportunities", [])
-        published_cnt = 0
-        for item in opps:
-            if item.get("portfolio_status") == "AUTHORIZED":
-                c = item.get("consensus", {})
-                pred = item.get("prediction", {})
-                res = self.bridge.publish_validated_signal(
-                    symbol=c.get("symbol", "EURUSD"),
-                    direction=c.get("final_action", "BUY"),
-                    strategy_id=c.get("lead_strategy_id", "S01"),
-                    magic_number=int(c.get("lead_magic_number", 960001)),
-                    entry_price=float(c.get("entry_price", 0.0)),
-                    stop_loss=float(c.get("original_sl_price", 0.0)),
-                    take_profit=float(c.get("tp_price", 0.0)),
-                    lots=float(item.get("authorized_lots", 0.01)),
-                    risk_percent=0.50,
-                    max_spread_pips=3.5,
-                    model_version=pred.get("model_version", "v5.0-CalibratedGBM"),
-                    portfolio_risk_authorized=True,
-                    decision_reason=c.get("decision_reason", "AI Authorized"),
-                )
-                if res.get("published"):
-                    published_cnt += 1
+        server_now = datetime.now(timezone.utc).timestamp() + offset
+        # Only signals built on the latest closed candle; the EA still applies its own limits
+        chosen, stale = autopilot.select_signals(opps, server_now, max_signals=len(opps),
+                                                 open_symbols=self.last_refresh.get("open_ai_symbols"))
+        published_cnt = len(autopilot.publish_items(self.bridge, chosen))
 
         self.refresh_all_views()
         QMessageBox.information(
             self,
             "Bridge Queue Updated",
-            f"Published {published_cnt} authorized AI signals to MT5 Bridge ({self.bridge.outbox_file}).",
+            f"Published {published_cnt} authorized AI signals to MT5 Bridge ({self.bridge.outbox_file})."
+            + (f"\n{stale} skipped: built on an old candle - run the scan again." if stale else ""),
         )
 
     def refresh_all_views(self) -> None:
