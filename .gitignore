@@ -9,3 +9,5 @@ logs/
 reports/
 *.ex5
 *.log
+dist_next/
+build_next/

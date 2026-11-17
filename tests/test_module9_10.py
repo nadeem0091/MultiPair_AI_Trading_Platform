@@ -87,3 +87,12 @@ def test_gmm_forward_filter_is_causal() -> None:
     a = m.filter(f["close"].iloc[1000:2500], f["atr_14"].iloc[1000:2500])
     b = m.filter(f["close"].iloc[1000:2000], f["atr_14"].iloc[1000:2000])
     assert np.allclose(a[:1000], b) and np.allclose(a.sum(axis=1), 1.0)
+
+
+def test_robustness_same_rate_filter_uses_train_threshold() -> None:
+    from research.module9_robustness import _top_by
+
+    train = np.arange(100, dtype=float)
+    test = np.array([0.0, 5.0, 50.0, 95.0, 99.0])
+    assert _top_by(train, test, 0.05, high=True).tolist() == [False, False, False, True, True]
+    assert _top_by(train, test, 0.05, high=False).tolist() == [True, False, False, False, False]
