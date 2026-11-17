@@ -14,6 +14,8 @@ from PySide6.QtWidgets import (
 )
 
 from core.bridge_server import AtomicMQL5Bridge
+from core.feature_flags import is_enabled
+from execution import kill_switch
 from ui.setup_wizard import PlatformSetupWizard
 
 
@@ -155,6 +157,12 @@ class MultiPairAITradingMainWindow(QMainWindow):
         btn_publish.clicked.connect(self.publish_authorized_signals_to_mql5)
         top_bar.addWidget(btn_publish)
 
+        if is_enabled("gui_kill_switch"):
+            self.btn_kill = QPushButton()
+            self.btn_kill.clicked.connect(self.toggle_kill_switch)
+            top_bar.addWidget(self.btn_kill)
+            self._refresh_kill_button()
+
         right_layout.addLayout(top_bar)
 
         self.stack = QStackedWidget()
@@ -242,6 +250,35 @@ class MultiPairAITradingMainWindow(QMainWindow):
 
     def _on_timer_tick(self) -> None:
         self.bridge.send_heartbeat(ai_status="DESKTOP_UI_ONLINE")
+        if hasattr(self, "btn_kill"):
+            self._refresh_kill_button()
+
+    def _refresh_kill_button(self) -> None:
+        st = kill_switch.status(self.bridge.bridge_dir)
+        if st.get("block_entries"):
+            self.btn_kill.setText("KILL SWITCH ON - Release")
+            self.btn_kill.setStyleSheet("background-color: #DC2626; color: #FFFFFF;")
+        else:
+            self.btn_kill.setText("Kill Switch")
+            self.btn_kill.setStyleSheet("background-color: #7F1D1D; color: #FFFFFF;")
+
+    def toggle_kill_switch(self) -> None:
+        """Phase 3.5: block new entries (optionally flatten) via KILL_SWITCH.json, honoured by EA v9.70+."""
+        if kill_switch.status(self.bridge.bridge_dir).get("block_entries"):
+            if QMessageBox.question(self, "Release kill switch", "Allow new entries again?") == QMessageBox.Yes:
+                kill_switch.release(self.bridge.bridge_dir)
+        else:
+            box = QMessageBox(self)
+            box.setWindowTitle("Kill switch")
+            box.setText("Block all new entries?\n\n"
+                        "'Block + Flatten' also closes every AI position (magic 960000-969999).")
+            block = box.addButton("Block entries", QMessageBox.AcceptRole)
+            flat = box.addButton("Block + Flatten", QMessageBox.DestructiveRole)
+            box.addButton(QMessageBox.Cancel)
+            box.exec()
+            if box.clickedButton() in (block, flat):
+                kill_switch.engage("GUI button", flatten=box.clickedButton() is flat, bridge_dir=self.bridge.bridge_dir)
+        self._refresh_kill_button()
 
     @staticmethod
     def _load_json(path: str) -> Dict[str, Any]:

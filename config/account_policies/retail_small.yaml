@@ -1,0 +1,27 @@
+profile: A
+name: RETAIL_SMALL
+# Small retail account (Exness / IC Markets). Broker and account type still unconfirmed
+# (audit question 3): pick the matching cost profile before trading.
+cost_profile: RETAIL_STANDARD_SPREAD_ONLY
+initial_capital_usd: null             # use actual deposit
+news_restriction: none
+market_break_holding: allowed
+# No official floors; the internal floors protect the account.
+internal:
+  daily_loss_stop_pct: 3.0
+  overall_loss_stop_pct: 15.0
+  risk_per_trade_pct: 1.0             # same % for every balance: no "compensating" for a small account
+  max_risk_per_trade_pct: 2.0         # hard cap; if 0.01 lot risks more than this, the trade is REJECTED
+  max_cash_risk_per_trade_usd: null   # optional absolute cap
+  max_open_risk_pct: 3.0
+  max_positions: 2
+  max_positions_per_symbol: 1
+  max_currency_cluster_risk_x: 1.5
+  max_risk_fraction_of_daily_room: 0.5
+  deleverage_at_dd_used: 0.50
+  halt_at_dd_used: 0.75
+  circuit_breaker_stop_entries_pct_of_daily_room: 0.80
+  circuit_breaker_flatten_pct_of_daily_room: 1.00
+  kelly_fraction_ceiling: 0.25
+# Reality check: on $100, 0.01 lot EURUSD ~ $0.10/pip, so a 20-pip SL ~ 2% risk.
+# Most structural stops are wider, so expect most signals to be rejected on $100.

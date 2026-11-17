@@ -15,6 +15,7 @@ except ImportError:
 
 from data_center.duckdb_store import DuckDBStore
 from data_center.feature_engineer import FeatureEngineer
+from core.feature_flags import is_enabled
 
 logger = logging.getLogger("AI_Trading_Platform.StrategyCreator")
 
@@ -114,6 +115,8 @@ class AutonomousStrategyCreatorAndLearner:
     def sync_and_learn_from_mt5_closed_trades(self, lookback_days: int = 30) -> Dict[str, Any]:
         if mt5 is None or not mt5.initialize():
             return {"synced_deals": 0, "updated_strategies": 0}
+        if is_enabled("module7_position_aggregation"):
+            return self._sync_positions_aggregated(lookback_days)
 
         utc_from = datetime.now(timezone.utc) - timedelta(days=lookback_days)
         utc_to = datetime.now(timezone.utc) + timedelta(days=1)
@@ -182,6 +185,49 @@ class AutonomousStrategyCreatorAndLearner:
                 updated_strats += 1
 
         return {"synced_deals": new_deals, "updated_strategies": updated_strats}
+
+    def _sync_positions_aggregated(self, lookback_days: int) -> Dict[str, Any]:
+        """Flag module7_position_aggregation: one trade per MT5 position with one net R (audit L-12).
+
+        Partials and break-even exits no longer count as separate wins/losses; BREAKEVEN and
+        UNKNOWN_RISK positions do not change win/loss counts.
+        """
+        from ai_engine.position_aggregator import aggregate_positions
+
+        utc_from = datetime.now(timezone.utc) - timedelta(days=lookback_days)
+        deals = mt5.history_deals_get(utc_from, datetime.now(timezone.utc) + timedelta(days=1)) or []
+        deals = [d for d in deals if int(getattr(d, "magic", 0)) >= 960000]
+        sl_by_pos: Dict[int, float] = {}
+        for pid in {int(d.position_id) for d in deals}:
+            orders = mt5.history_orders_get(position=pid) or []
+            first = min(orders, key=lambda o: int(o.time_setup), default=None)
+            if first is not None and float(first.sl) > 0:
+                sl_by_pos[pid] = float(first.sl)
+
+        def risk_fn(sym: str, direction: str, vol: float, entry: float, sl: float):
+            typ = mt5.ORDER_TYPE_BUY if direction == "BUY" else mt5.ORDER_TYPE_SELL
+            p = mt5.order_calc_profit(typ, sym, vol, entry, sl)
+            return abs(p) if p is not None else None
+
+        new_pos, updated = 0, 0
+        for t in aggregate_positions(deals, sl_by_pos, risk_fn):
+            if self.store.conn.execute("SELECT COUNT(*) FROM live_trade_feedback WHERE deal_ticket = ?;",
+                                       [t.position_id]).fetchone()[0]:
+                continue
+            s_prefix = f"S{t.magic - 960000:02d}"
+            self.store.conn.execute(
+                "INSERT INTO live_trade_feedback VALUES (?, ?, ?, ?, ?, ?, ?, ?);",
+                [t.position_id, t.symbol, s_prefix, t.magic, t.direction, t.net_profit, t.outcome,
+                 datetime.fromtimestamp(t.close_time, tz=timezone.utc).replace(tzinfo=None)])
+            new_pos += 1
+            if t.outcome not in ("WIN", "LOSS"):
+                continue
+            col = "wins" if t.outcome == "WIN" else "losses"
+            self.store.conn.execute(
+                f"UPDATE strategy_performance SET {col} = {col} + 1, total_trades = total_trades + 1 "
+                "WHERE broker_symbol = ? AND strategy_id LIKE ?;", [t.symbol, f"{s_prefix}%"])
+            updated += 1
+        return {"synced_deals": new_pos, "updated_strategies": updated, "mode": "position_aggregated"}
 
     @staticmethod
     def _precompute_gene_masks(feat_df: pd.DataFrame) -> Dict[str, Any]:

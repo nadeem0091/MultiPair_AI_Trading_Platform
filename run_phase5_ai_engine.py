@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import sys
+from datetime import datetime, timezone
 
 from core.symbol_discovery import compute_pip_size
 from data_center.duckdb_store import DuckDBStore
@@ -16,6 +17,7 @@ from ai_engine.module5_risk_intel import RiskIntelligenceEngine
 from ai_engine.module6_continuous_learner import ContinuousSelfImprovingLearner
 from ai_engine.module7_strategy_creator import AutonomousStrategyCreatorAndLearner
 from ai_engine.institutional_filters import InstitutionalMarketFilters
+from core.feature_flags import is_enabled
 
 os.makedirs("logs", exist_ok=True)
 os.makedirs("reports", exist_ok=True)
@@ -53,6 +55,12 @@ def main() -> int:
         risk_engine = RiskIntelligenceEngine(ftmo_rules)
         creator = AutonomousStrategyCreatorAndLearner(store)
 
+        shadow_log = None
+        run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
+        if is_enabled("shadow_signal_logging"):
+            from execution.shadow_log import ShadowSignalLog
+            shadow_log = ShadowSignalLog()
+
         tier_info = risk_engine.get_adaptive_tier_limits(live_capital)
         logger.info("Detected Account Balance: $%.2f -> Active Risk Tier: %s (Per-Trade Risk: %.2f%%)",
                     live_capital, tier_info["tier"], tier_info["risk_per_trade_pct"])
@@ -85,7 +93,7 @@ def main() -> int:
             htf_bias = InstitutionalMarketFilters.get_htf_trend_bias(store, b_sym)
 
             for tf in ("M15", "H1"):
-                raw_df = store.load_ohlc(b_sym, tf, limit=1000)
+                raw_df = store.load_ohlc(b_sym, tf, limit=1500 if is_enabled("features_long_warmup") else 1000)
                 if len(raw_df) < 220:
                     continue
                 feat_df = FeatureEngineer.compute_features(raw_df)
@@ -132,6 +140,13 @@ def main() -> int:
                     sigs, b_sym, a_cls, tf, float(feat_df.iloc[bar_idx]["close"]),
                     pip_sz, str(feat_df.iloc[bar_idx]["timestamp_utc"])
                 )
+                if shadow_log is not None:
+                    for s in sigs:
+                        agrees = s.direction == dec.final_action
+                        shadow_log.log(run_id, b_sym, tf, s.timestamp_utc, s.strategy_id, s.direction, s.entry_price,
+                                       s.original_sl_price, s.tp_price, {"consensus": dec.final_action},
+                                       "CANDIDATE" if agrees else "REJECTED",
+                                       "" if agrees else f"CONSENSUS_{dec.final_action}")
                 if dec.final_action not in ("BUY", "SELL"):
                     continue
 
@@ -219,6 +234,13 @@ def main() -> int:
                 f"{lots_val:<6.2f} {auth_status}"
             )
 
+            if shadow_log is not None:
+                shadow_log.log(run_id, dec.symbol, dec.timeframe, dec.timestamp_utc, dec.lead_strategy_id,
+                               dec.final_action, dec.entry_price, dec.original_sl_price, dec.tp_price,
+                               {"consensus": "PASS", "grade": pred.signal_quality_grade, "risk": auth_status},
+                               "AUTHORIZED" if auth_status == "AUTHORIZED" else "REJECTED",
+                               "" if auth_status == "AUTHORIZED" else auth_status,
+                               regime=regime.primary_regime, ml_probability=pred.calibrated_win_prob)
             final_pipeline_records.append({
                 "ai_rank_score": ai_score,
                 "pair_tp_accuracy_pct": lead_tp_acc,

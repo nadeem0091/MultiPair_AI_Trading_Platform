@@ -1,0 +1,51 @@
+# Deployment ladder (Phase 4.6). A strategy/model/config version climbs one stage at a
+# time. Every pass criterion must hold; any rollback trigger drops it one stage and the
+# previous config version is restored (execution/deployment.py ConfigVersionStore).
+stages:
+  BACKTEST:
+    description: "Development-period research only (holdout untouched)."
+    pass_criteria:
+      promotion_decision_pass: {min: 1}        # Phase 1 gate decision == PASS
+      oos_trades: {min: 100}
+      dsr: {min: 0.95}
+      pbo: {max: 0.30}
+      p_breach_30d: {max: 0.05}
+  SHADOW:
+    description: "Live signals logged with counterfactual outcomes, no orders (shadow_signal_logging on)."
+    pass_criteria:
+      shadow_days: {min: 20}
+      shadow_trades: {min: 40}
+      shadow_vs_backtest_z: {min: -2.0}        # shadow expectancy not significantly below backtest
+      holdout_net_expectancy_r: {min: 0.0}     # single logged holdout check
+    rollback_if:
+      shadow_vs_backtest_z: {min: -3.0}
+  DEMO:
+    description: "Demo account auto-execution (LIMITED_DEMO_AUTO_EXECUTION), EA v9.70+."
+    pass_criteria:
+      demo_weeks: {min: 4}
+      demo_trades: {min: 40}
+      demo_net_expectancy_r: {min: 0.0}
+      demo_vs_shadow_z: {min: -2.0}
+      max_slippage_excess_pips: {max: 0.5}
+      unprotected_positions: {max: 0}
+      duplicate_positions: {max: 0}
+    rollback_if:
+      demo_max_dd_r: {max: 15}
+      unprotected_positions: {max: 0}
+      duplicate_positions: {max: 0}
+  LIMITED_LIVE:
+    description: "Live / funded account at half the policy risk per trade."
+    pass_criteria:
+      live_weeks: {min: 8}
+      live_trades: {min: 60}
+      live_net_expectancy_r: {min: 0.0}
+      live_vs_demo_z: {min: -2.0}
+      daily_floor_breaches: {max: 0}
+    rollback_if:
+      internal_daily_floor_hits: {max: 1}
+      live_max_dd_r: {max: 12}
+  FULL:
+    description: "Full policy risk. Drift monitor (Module 12) governs from here."
+    pass_criteria: {}
+    rollback_if:
+      drift_level_index: {max: 1}              # PAUSE (2) or DISABLE (3) -> back to LIMITED_LIVE

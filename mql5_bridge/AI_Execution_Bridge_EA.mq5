@@ -16,10 +16,15 @@
 //|  - Basket TP only touches AI positions, max spread enforced      |
 //|  - Independent daily (Prague midnight) and overall loss floors   |
 //|  - Every 0-A behaviour has an input; set it to false for v9.50   |
+//| v9.70 (Phase 3.5):                                               |
+//|  - KILL_SWITCH.json in the bridge folder blocks new entries even |
+//|    if Python is dead; "flatten": true closes all AI positions    |
+//|  - Protective stop guarantee: an AI position without SL is given |
+//|    its stored SL, else closed immediately                        |
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Multi-Pair AI Trading Platform"
 #property link      "https://www.mql5.com"
-#property version   "9.60"
+#property version   "9.70"
 #property description "Universal Execution Controller with Auto Break-Even, Partial TP, Small Account Support and Phase 0-A safety guards"
 
 #include <Trade\Trade.mqh>
@@ -68,6 +73,11 @@ input double InpDailyLossStopPct      = 3.8;    // Block entries when today's lo
 input double InpOverallLossStopPct    = 8.0;    // Block entries when equity <= initial capital * (1 - X%)
 input long   InpMagicMin              = 960000; // AI magic range (inclusive)
 input long   InpMagicMax              = 969999;
+
+input group "=== 5. Phase 3.5 Kill Switch & Stop Guarantee ==="
+input bool   InpHonourKillSwitch      = true;   // KILL_SWITCH.json blocks entries / flattens
+input bool   InpGuaranteeStops        = true;   // AI position without SL -> restore SL or close it
+input int    InpStopGraceSec          = 5;      // seconds a new position may run without SL before action
 
 string g_processedSignalIds[];
 int    g_processedCount = 0;
@@ -305,6 +315,70 @@ double OneRDistance(ulong tkt, double openP, double slP, double tpP, bool isBuy,
 }
 
 //+------------------------------------------------------------------+
+//| Kill switch & stop guarantee (v9.70)                             |
+//+------------------------------------------------------------------+
+// 0 = off, 1 = block entries, 2 = block + flatten. Unreadable file -> block (fail safe).
+int KillSwitchState()
+{
+   if(!InpHonourKillSwitch) return(0);
+   string path = InpBridgeFolder + "\\KILL_SWITCH.json";
+   if(!FileIsExist(path, FILE_COMMON)) return(0);
+   int h = FileOpen(path, FILE_READ | FILE_TXT | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ | FILE_SHARE_WRITE);
+   if(h == INVALID_HANDLE) return(1);
+   string c = "";
+   while(!FileIsEnding(h)) c += FileReadString(h);
+   FileClose(h);
+   StringReplace(c, " ", "");
+   if(StringFind(c, "\"block_entries\":false") >= 0) return(0);
+   if(StringFind(c, "\"flatten\":true") >= 0) return(2);
+   return(1);
+}
+
+void FlattenAIPositions(string why)
+{
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+      if(posInfo.SelectByIndex(i) && IsAIMagic(posInfo.Magic()))
+      {
+         ulong t = posInfo.Ticket();
+         if(trade.PositionClose(t)) PrintFormat("[AI BRIDGE] FLATTENED %I64u (%s)", t, why);
+      }
+}
+
+void EnforceProtectiveStops()
+{
+   if(!InpGuaranteeStops) return;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      if(!posInfo.SelectByIndex(i) || !IsAIMagic(posInfo.Magic())) continue;
+      if(posInfo.StopLoss() > 0.0) continue;
+      if((long)(TimeCurrent() - posInfo.Time()) < InpStopGraceSec) continue;
+      ulong t = posInfo.Ticket();
+      string key = "AIB_R_" + IntegerToString((long)t);
+      bool restored = false;
+      if(GlobalVariableCheck(key))
+      {
+         double r = GlobalVariableGet(key);
+         bool isBuy = (posInfo.PositionType() == POSITION_TYPE_BUY);
+         CSymbolInfo si;
+         if(si.Name(posInfo.Symbol()))
+         {
+            double sl = si.NormalizePrice(isBuy ? posInfo.PriceOpen() - r : posInfo.PriceOpen() + r);
+            restored = trade.PositionModify(t, sl, posInfo.TakeProfit());
+         }
+      }
+      if(!restored)
+      {
+         string sym = posInfo.Symbol();
+         double vol = posInfo.Volume();
+         bool closed = trade.PositionClose(t);
+         AppendExecutionFeedback("UNPROTECTED_" + IntegerToString((long)t), sym,
+                                 closed ? "CLOSED_UNPROTECTED" : "UNPROTECTED_CLOSE_FAILED", t, vol, 0.0,
+                                 "position had no stop loss");
+      }
+   }
+}
+
+//+------------------------------------------------------------------+
 //| Position management                                              |
 //+------------------------------------------------------------------+
 void ManageOpenPositionsSmart()
@@ -407,7 +481,8 @@ void WriteEAHeartbeat()
    string js = "{\n";
    js += StringFormat("  \"ea_timestamp_utc\": \"%s\",\n", TimeToString(TimeGMT(), TIME_DATE | TIME_SECONDS));
    js += StringFormat("  \"ea_epoch\": %I64d,\n", (long)TimeGMT());
-   js += "  \"ea_version\": \"9.60-0A\",\n";
+   js += "  \"ea_version\": \"9.70-3.5\",\n";
+   js += StringFormat("  \"kill_switch\": %d,\n", KillSwitchState());
    js += StringFormat("  \"login\": %I64d,\n", accInfo.Login());
    js += StringFormat("  \"is_demo\": %s,\n", isDemo ? "true" : "false");
    js += StringFormat("  \"balance\": %.2f,\n", accInfo.Balance());
@@ -511,6 +586,12 @@ void ProcessSignalChunk(string chunk, string mode)
                                  StringFormat("SIGNAL_EXPIRED (now %I64d > expiry %I64d)", now, exp));
          return;
       }
+   }
+
+   if(KillSwitchState() > 0)
+   {
+      AppendExecutionFeedback(sigId, sym, "REJECTED", 0, lots, 0.0, "KILL_SWITCH_ENGAGED");
+      return;
    }
 
    if(!InpAllowDemoAutoExecution || mode == "SHADOW_VALIDATION_ONLY")
@@ -689,6 +770,12 @@ int OnInit()
 }
 
 void OnDeinit(const int reason) { EventKillTimer(); }
-void OnTick()  { ManageOpenPositionsSmart(); PollPythonOutbox(); }
-void OnTimer() { WriteEAHeartbeat(); ManageOpenPositionsSmart(); PollPythonOutbox(); }
+void SafetyLoop()
+{
+   if(KillSwitchState() == 2) FlattenAIPositions("KILL_SWITCH flatten");
+   EnforceProtectiveStops();
+}
+
+void OnTick()  { SafetyLoop(); ManageOpenPositionsSmart(); PollPythonOutbox(); }
+void OnTimer() { WriteEAHeartbeat(); SafetyLoop(); ManageOpenPositionsSmart(); PollPythonOutbox(); }
 //+------------------------------------------------------------------+

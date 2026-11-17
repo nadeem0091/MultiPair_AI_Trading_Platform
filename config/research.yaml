@@ -1,0 +1,6 @@
+# Research protocol (Phase 0-B / Phase 1).
+# The holdout ("sacred") period is never used for parameter selection, threshold
+# tuning or model choice. Every read of it is logged (database/research/holdout_access.jsonl).
+development_start_utc: "2010-01-04"
+holdout_start_utc: "2026-05-01"     # last ~6.5 months of data at the time of writing
+random_seed: 20261117

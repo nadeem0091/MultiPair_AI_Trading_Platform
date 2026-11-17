@@ -1,0 +1,27 @@
+profile: B
+name: FTMO_FUNDED_SWING
+inherits: _ftmo_common.yaml
+phase: funded
+account_type: swing
+base_leverage: "1:30"
+initial_capital_usd: 100000
+profit_target_pct: null
+cost_profile: FTMO_2STEP_USD
+news_restriction: none               # Standard: no execution 2 min before/after selected releases (incl. SL/TP)
+market_break_holding: allowed           # Standard: close all positions before breaks > 2 h (weekends)
+economic_calendar_required: false
+internal:
+  daily_loss_stop_pct: 3.8
+  overall_loss_stop_pct: 8.0
+  risk_per_trade_pct: 0.40
+  max_risk_per_trade_pct: 0.60
+  max_open_risk_pct: 1.6
+  max_positions: 4
+  max_positions_per_symbol: 1
+  max_currency_cluster_risk_x: 1.5
+  max_risk_fraction_of_daily_room: 0.25
+  deleverage_at_dd_used: 0.50
+  halt_at_dd_used: 0.75
+  circuit_breaker_stop_entries_pct_of_daily_room: 0.70
+  circuit_breaker_flatten_pct_of_daily_room: 0.90
+  kelly_fraction_ceiling: 0.25

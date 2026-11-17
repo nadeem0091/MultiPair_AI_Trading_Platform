@@ -11,6 +11,9 @@ except ImportError:
 from core.symbol_discovery import SymbolSpecification
 from data_center.data_validator import validate_ohlc_dataframe
 from data_center.duckdb_store import DuckDBStore
+from core.feature_flags import is_enabled
+
+LONG_WARMUP_BARS = 2000
 
 logger = logging.getLogger("AI_Trading_Platform.OHLCCollector")
 
@@ -45,7 +48,11 @@ class MultiPairOHLCCollector:
             return {"status": "UNSUPPORTED_TF", "stored_bars": 0}
 
         mt5.symbol_select(spec.broker_symbol, True)
-        rates = mt5.copy_rates_from_pos(spec.broker_symbol, tf_const, 0, num_bars)
+        # Flag data_closed_bars_only: start at position 1 so the still-forming bar 0 is never stored (audit L-2)
+        start_pos = 1 if is_enabled("data_closed_bars_only") else 0
+        if is_enabled("features_long_warmup"):
+            num_bars = max(num_bars, LONG_WARMUP_BARS)
+        rates = mt5.copy_rates_from_pos(spec.broker_symbol, tf_const, start_pos, num_bars)
         if rates is None or len(rates) == 0:
             return {"status": "NO_DATA", "stored_bars": 0}
 

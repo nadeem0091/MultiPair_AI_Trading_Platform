@@ -1,0 +1,38 @@
+# Per-broker / per-account-type trading cost profiles (Phase 0-B).
+# Every backtest and every live decision uses Cost_R computed from one of these.
+#
+# "verified" says where the number comes from. Do not trade a profile whose
+# commission is unverified without checking it against the broker's statement.
+
+FTMO_2STEP_USD:
+  verified: "MT5 deal history 2026-11-16: 2.50 USD/lot/side on FX (GBPUSD 19.37 lots -> 48.43 USD)"
+  commission_per_lot_rt_usd: 5.00          # charged on FX/metals; indices 0 (observed)
+  slippage_pips_market: 0.10              # entry slippage, liquid session
+  slippage_pips_stop: 0.30                # extra slippage when a stop fills
+  rollover_window_utc: [21, 23]           # spread widening window (hour start, hour end)
+  rollover_spread_mult: 3.0
+  news_spread_mult: 2.5
+  fallback_spread_pips: {FOREX_MAJOR: 0.8, FOREX_CROSS: 1.6, FOREX_EXOTIC: 8.0, METAL: 3.0}
+  swaps: from_symbol_registry
+
+RETAIL_RAW_ECN:
+  verified: "UNVERIFIED placeholder (IC Markets Raw / Exness Raw style). Confirm per account."
+  commission_per_lot_rt_usd: 7.00
+  slippage_pips_market: 0.15
+  slippage_pips_stop: 0.50
+  rollover_window_utc: [21, 23]
+  rollover_spread_mult: 4.0
+  news_spread_mult: 3.0
+  fallback_spread_pips: {FOREX_MAJOR: 0.3, FOREX_CROSS: 0.9, FOREX_EXOTIC: 10.0, METAL: 2.5}
+  swaps: from_symbol_registry
+
+RETAIL_STANDARD_SPREAD_ONLY:
+  verified: "UNVERIFIED placeholder (Exness Standard style: no commission, wider spread). Confirm per account."
+  commission_per_lot_rt_usd: 0.00
+  slippage_pips_market: 0.20
+  slippage_pips_stop: 0.60
+  rollover_window_utc: [21, 23]
+  rollover_spread_mult: 4.0
+  news_spread_mult: 3.0
+  fallback_spread_pips: {FOREX_MAJOR: 1.2, FOREX_CROSS: 2.2, FOREX_EXOTIC: 15.0, METAL: 3.5}
+  swaps: from_symbol_registry

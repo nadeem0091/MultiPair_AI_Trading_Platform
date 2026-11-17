@@ -10,6 +10,7 @@ from data_center.duckdb_store import DuckDBStore
 from data_center.feature_engineer import FeatureEngineer
 from strategies.base_strategy import ConsensusDecision
 from strategies.engine_60 import StrategyEngine60, STRATEGY_CATALOG
+from core.feature_flags import is_enabled
 
 logger = logging.getLogger("AI_Trading_Platform.StrategyManager")
 
@@ -72,7 +73,8 @@ class StrategyManager:
             pip_sz = compute_pip_size(int(meta["digits"]), float(meta["point"]), a_cls)
 
             for tf in timeframes:
-                raw_df = self.store.load_ohlc(b_sym, tf, limit=300)
+                # Flag features_long_warmup: EMA-200 needs ~1,500 bars to converge (audit L-3)
+                raw_df = self.store.load_ohlc(b_sym, tf, limit=1500 if is_enabled("features_long_warmup") else 300)
                 if len(raw_df) < 160:
                     continue
                 feat_df = FeatureEngineer.compute_features(raw_df)

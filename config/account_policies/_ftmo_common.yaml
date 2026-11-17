@@ -1,0 +1,13 @@
+# FTMO 2-Step rules, verified 2026-11-17 against:
+#   https://ftmo.com/en/trading-objectives/
+#   https://ftmo.com/en/faq/can-i-trade-news/
+#   https://ftmo.com/en/faq/do-i-have-to-close-my-positions-overnight-or-before-the-weekend/
+#   https://ftmo.com/en/faq/ftmo-swing-account-type/
+# Re-verify before relying on these: FTMO changes its rules.
+official:
+  daily_loss_pct_of_initial: 5.0        # floor = balance at 00:00 CE(S)T - 5% of initial capital
+  daily_reset_timezone: Europe/Prague
+  max_loss_pct_of_initial: 10.0         # static floor = 90% of initial capital (2-Step)
+  max_loss_type: static
+  equity_basis: "balance + floating P/L +/- swaps - commissions"
+  min_trading_days: 4

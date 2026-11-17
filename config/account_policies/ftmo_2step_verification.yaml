@@ -1,0 +1,25 @@
+profile: B
+name: FTMO_2STEP_VERIFICATION
+inherits: _ftmo_common.yaml
+phase: verification
+initial_capital_usd: 100000           # set to the account's initial simulated capital
+profit_target_pct: 5.0
+cost_profile: FTMO_2STEP_USD
+# News and market-break restrictions do not apply during the evaluation (Standard or Swing).
+news_restriction: none
+market_break_holding: allowed
+internal:
+  daily_loss_stop_pct: 3.8              # tracked independently of the official 5%
+  overall_loss_stop_pct: 8.0            # tracked independently of the official 10%
+  risk_per_trade_pct: 0.50
+  max_risk_per_trade_pct: 0.75
+  max_open_risk_pct: 2.0
+  max_positions: 5
+  max_positions_per_symbol: 1
+  max_currency_cluster_risk_x: 2.0      # all legs of one currency (same sign) <= 2 x single-trade risk
+  max_risk_fraction_of_daily_room: 0.25 # one trade may use at most 25% of the remaining daily room
+  deleverage_at_dd_used: 0.50           # >50% of allowed internal DD used -> half risk
+  halt_at_dd_used: 0.75                 # >75% used -> no new entries
+  circuit_breaker_stop_entries_pct_of_daily_room: 0.70
+  circuit_breaker_flatten_pct_of_daily_room: 0.90
+  kelly_fraction_ceiling: 0.25
