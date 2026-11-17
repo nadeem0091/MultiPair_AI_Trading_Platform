@@ -4,6 +4,48 @@ All entries below 0-A are behind feature flags that default **OFF** (`config/fea
 `gui_kill_switch` (safety, ON). Research code (lake, ledger, validation) never touches live trading.
 Results and before/after numbers: `docs/PHASE_0B_TO_4_REPORT.md`.
 
+## [EA Lab & self-improvement] 2026-11-17
+- **Multi-broker** (`core/profiles.py`, Accounts window). Each account runs in its own window with its own working folder (`profiles/<name>`), MT5 terminal and bridge folder (EA input `InpBridgeFolder`).
+  - Bridge folders and terminals must be unique per account.
+  - The autopilot refuses to publish when the EA heartbeat belongs to another account login.
+  - The MT5 connector never falls back to another terminal when a path is configured.
+  - An `exness` profile is created for `MetaTrader 5 EXNESS`.
+- **Monitor of every MT5 terminal and EA** (`execution/terminal_monitor.py`). Runs hourly and only reads: accounts, open positions and closed deals, folded into one row per position.
+  - An EA is identified by (login, magic).
+  - The AI EA is recognised only on accounts whose bridge heartbeat shows it: another EA on an Exness account also uses 96xxxx magics.
+- **EA analysis** (`ai_engine/ea_analyzer.py`). Per EA:
+  - expectancy with a 90% CI, profit factor, drawdown and last 30 days;
+  - breakdown by symbol and by FX session;
+  - cross-EA "avoid" cells.
+- **Daily Strategy Lab** (`ai_engine/strategy_lab.py`). Ideas come from the last 48 h of live candles: a rule × timeframe plus session, volatility, trend and direction conditions.
+  - Each idea is validated on the development ledger with the Phase 1 gate, and DSR counts every trial ever run.
+  - 1–2 strategies are created per day, with their status.
+  - PASS strategies trade live through the autopilot (`execution/lab_live.py`, magic 965001+).
+- **EA self-improvement** (`ai_engine/ea_optimizer.py`, `execution/ea_deployer.py`, EA **v9.80**). The platform learns `AI_EA_Learned.mqh` from its own trades, every other EA's trades and Module 11:
+  - per-pair and per-session blocks;
+  - risk multipliers and spread caps;
+  - break-even and partial-close levels.
+
+  Each time the rules change, the platform:
+  1. backs up the current EA files;
+  2. compiles with each terminal's MetaEditor;
+  3. rolls back on a compile error;
+  4. restarts the terminals whose chart runs the EA, so v9.80 loads.
+
+  It also rolls back to the previous learned version when the AI's trades since the deploy are clearly worse. Deployed to all 7 terminals with 0 errors and 0 warnings; the FTMO EA now reports `9.80-learn`.
+- **Live position sizer** (`execution/live_sizer.py`, flag `live_position_sizer`). Fixes audit R-1 to R-3 on every published signal:
+  - equity from this cycle's refresh;
+  - today's loss from the Prague-midnight balance;
+  - the real open risk to SL of every position, from `order_calc_profit`;
+  - Kelly ceiling.
+
+  The circuit breaker stops new entries, or engages the flattening kill switch. The policy's initial capital is 100,000; `ftmo_rules.json` says 10,000.
+- **News filter** (`execution/news_filter.py`): no new entries within ±2 min of high-impact news for either currency of the pair.
+- **Models**: LightGBM meta-labeller (`MetaLabeler("lgbm")`) and an hmmlearn Gaussian HMM regime filter (`HMMLearnFilter`, causal forward filter). Pinned: `lightgbm==4.6.0` (4.5.0 fails with sklearn 1.9) and `hmmlearn==0.3.3`.
+- **Flags switched ON**: `data_closed_bars_only`, `features_long_warmup`, `shadow_signal_logging`, `module7_position_aggregation`, `live_position_sizer`. The cross-EA filter and lab auto-live are ON in `config/ea_lab.json`.
+- **Research**: `research/ledger_io.py` reads the 25 M-row ledger one series at a time, so Phase 1–4 run on 8 GB of RAM.
+- 154+ tests pass.
+
 ## [Autopilot] 2026-11-17: Hands-free scan + publish, and a stale-candle fix
 - **Bug fixed (live).** "Run Live AI Scan Now" never refreshed market data or the account balance; it re-used the bars from the last Phase 3 run. On 2026-11-17 at 06:36 UTC, 4 orders were built on M15 bars from 2026-11-16 11:30 server time, about 19 h old. NZDCAD was rejected with "invalid stops" because price had already passed its SL.
   - The scan button now refreshes the account and the latest **closed** M15/H1/H4 candles first.

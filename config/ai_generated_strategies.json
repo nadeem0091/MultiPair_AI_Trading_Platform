@@ -16,7 +16,7 @@
     "oos_profit_factor": 14.66,
     "oos_net_r": 14.66,
     "trust_weight": 2.8,
-    "created_at_utc": "2026-11-17 08:17:12.062895"
+    "created_at_utc": "2026-11-17 08:31:39.960081"
   },
   {
     "strategy_id": "S61_AI_AUDUSD_M15",
@@ -35,7 +35,7 @@
     "oos_profit_factor": 5.19,
     "oos_net_r": 9.36,
     "trust_weight": 2.37,
-    "created_at_utc": "2026-11-17 08:16:51.717473"
+    "created_at_utc": "2026-11-17 08:31:29.317348"
   },
   {
     "strategy_id": "S61_AI_GBPUSD_M15",
@@ -54,7 +54,7 @@
     "oos_profit_factor": 4.21,
     "oos_net_r": 6.73,
     "trust_weight": 2.28,
-    "created_at_utc": "2026-11-17 08:16:05.630044"
+    "created_at_utc": "2026-11-17 08:30:48.956102"
   },
   {
     "strategy_id": "S61_AI_AUDCHF_H1",
@@ -73,7 +73,7 @@
     "oos_profit_factor": 3.65,
     "oos_net_r": 6.17,
     "trust_weight": 2.28,
-    "created_at_utc": "2026-11-17 08:17:05.509709"
+    "created_at_utc": "2026-11-17 08:31:38.485404"
   },
   {
     "strategy_id": "S61_AI_AUDJPY_M15",
@@ -92,7 +92,7 @@
     "oos_profit_factor": 3.61,
     "oos_net_r": 6.05,
     "trust_weight": 2.28,
-    "created_at_utc": "2026-11-17 08:17:09.328514"
+    "created_at_utc": "2026-11-17 08:31:38.700681"
   },
   {
     "strategy_id": "S61_AI_AUDJPY_H1",
@@ -111,7 +111,7 @@
     "oos_profit_factor": 4.17,
     "oos_net_r": 6.71,
     "trust_weight": 2.28,
-    "created_at_utc": "2026-11-17 08:17:09.825779"
+    "created_at_utc": "2026-11-17 08:31:38.889636"
   },
   {
     "strategy_id": "S61_AI_CADJPY_H1",
@@ -130,7 +130,7 @@
     "oos_profit_factor": 4.19,
     "oos_net_r": 6.69,
     "trust_weight": 2.28,
-    "created_at_utc": "2026-11-17 08:17:57.032687"
+    "created_at_utc": "2026-11-17 08:31:42.634432"
   },
   {
     "strategy_id": "S61_AI_USDCHF_M15",
@@ -168,7 +168,7 @@
     "oos_profit_factor": 2.96,
     "oos_net_r": 7.32,
     "trust_weight": 2.24,
-    "created_at_utc": "2026-11-17 08:17:58.779576"
+    "created_at_utc": "2026-11-17 08:31:43.168877"
   },
   {
     "strategy_id": "S61_AI_NZDUSD_M15",
@@ -187,7 +187,7 @@
     "oos_profit_factor": 3.74,
     "oos_net_r": 8.59,
     "trust_weight": 2.24,
-    "created_at_utc": "2026-11-17 08:18:09.235506"
+    "created_at_utc": "2026-11-17 08:31:44.798934"
   },
   {
     "strategy_id": "S61_AI_EURUSD_M15",
@@ -206,7 +206,7 @@
     "oos_profit_factor": 2.96,
     "oos_net_r": 9.89,
     "trust_weight": 2.15,
-    "created_at_utc": "2026-11-17 08:15:51.540712"
+    "created_at_utc": "2026-11-17 08:30:37.958175"
   },
   {
     "strategy_id": "S61_AI_USDCHF_H1",
@@ -225,7 +225,7 @@
     "oos_profit_factor": 2.71,
     "oos_net_r": 5.52,
     "trust_weight": 2.15,
-    "created_at_utc": "2026-11-17 08:16:30.691059"
+    "created_at_utc": "2026-11-17 08:31:09.642992"
   },
   {
     "strategy_id": "S61_AI_USDCAD_H1",
@@ -244,7 +244,7 @@
     "oos_profit_factor": 2.84,
     "oos_net_r": 7.64,
     "trust_weight": 2.15,
-    "created_at_utc": "2026-11-17 08:16:51.222619"
+    "created_at_utc": "2026-11-17 08:31:29.109771"
   },
   {
     "strategy_id": "S61_AI_AUDUSD_H1",
@@ -263,7 +263,7 @@
     "oos_profit_factor": 2.81,
     "oos_net_r": 5.73,
     "trust_weight": 2.15,
-    "created_at_utc": "2026-11-17 08:17:03.404230"
+    "created_at_utc": "2026-11-17 08:31:37.345971"
   },
   {
     "strategy_id": "S61_AI_AUDNZD_H1",
@@ -282,7 +282,7 @@
     "oos_profit_factor": 2.86,
     "oos_net_r": 7.71,
     "trust_weight": 2.15,
-    "created_at_utc": "2026-11-17 08:17:04.251310"
+    "created_at_utc": "2026-11-17 08:31:37.681276"
   },
   {
     "strategy_id": "S61_AI_EURGBP_H1",
@@ -301,7 +301,7 @@
     "oos_profit_factor": 2.81,
     "oos_net_r": 7.57,
     "trust_weight": 2.15,
-    "created_at_utc": "2026-11-17 08:17:11.193810"
+    "created_at_utc": "2026-11-17 08:31:39.543549"
   },
   {
     "strategy_id": "S61_AI_EURNZD_M15",
@@ -339,7 +339,7 @@
     "oos_profit_factor": 2.48,
     "oos_net_r": 4.93,
     "trust_weight": 2.15,
-    "created_at_utc": "2026-11-17 08:17:18.268795"
+    "created_at_utc": "2026-11-17 08:31:41.831646"
   },
   {
     "strategy_id": "S61_AI_NZDCAD_H1",
@@ -358,7 +358,7 @@
     "oos_profit_factor": 2.54,
     "oos_net_r": 5.17,
     "trust_weight": 2.15,
-    "created_at_utc": "2026-11-17 08:18:04.434277"
+    "created_at_utc": "2026-11-17 08:31:43.971920"
   },
   {
     "strategy_id": "S61_AI_EURCAD_M15",
@@ -396,6 +396,6 @@
     "oos_profit_factor": 1.9,
     "oos_net_r": 6.41,
     "trust_weight": 2.09,
-    "created_at_utc": "2026-11-17 08:17:04.540410"
+    "created_at_utc": "2026-11-17 08:31:37.921416"
   }
 ]
