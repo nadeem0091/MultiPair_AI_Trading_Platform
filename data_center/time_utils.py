@@ -130,6 +130,18 @@ def verify_weekly_open(server_epochs: np.ndarray, rule: ServerTimeRule) -> float
     return float(np.mean(ny_hour == 17))
 
 
+def to_epoch_seconds(ts) -> np.ndarray:
+    """UTC epoch seconds for datetimes of ANY resolution (ns, us, ms, s).
+
+    ``astype("int64") // 10**9`` is only correct for nanosecond data; pandas 3 and DuckDB
+    return microsecond timestamps, which made that pattern 1000x too small.
+    """
+    import pandas as pd
+
+    idx = pd.DatetimeIndex(pd.to_datetime(ts, utc=True))
+    return idx.as_unit("s").asi8.astype(np.int64)
+
+
 def bar_is_closed(bar_open_utc_epoch: np.ndarray, timeframe_seconds: int, now_utc_epoch: int) -> np.ndarray:
     """True where the bar [open, open+tf) has fully closed at ``now``."""
     return np.asarray(bar_open_utc_epoch, dtype=np.int64) + int(timeframe_seconds) <= int(now_utc_epoch)

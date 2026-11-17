@@ -24,6 +24,8 @@ import numpy as np
 import pandas as pd
 from sklearn.mixture import GaussianMixture
 
+from data_center.time_utils import to_epoch_seconds
+
 REGIMES = ("TREND_STABLE", "TREND_EXHAUSTING", "RANGE", "BREAKOUT_FORMING", "HIGH_VOL_SHOCK")
 
 
@@ -159,7 +161,7 @@ class GMMForwardFilter:
 def rolling_gmm_posteriors(close: pd.Series, atr: pd.Series, ts_utc: pd.Series, window_bars: int = 5000,
                            refit_days: int = 7, seed: int = 0) -> np.ndarray:
     """Refit weekly on the trailing window; filter forward only up to each bar (no look-ahead)."""
-    ts = pd.to_datetime(ts_utc, utc=True).astype("int64").to_numpy() // 10**9
+    ts = to_epoch_seconds(ts_utc)
     out = np.full((len(close), 3), np.nan)
     i = window_bars
     while i < len(close):

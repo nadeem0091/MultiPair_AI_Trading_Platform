@@ -1,5 +1,49 @@
 # Changelog
 
+All entries below 0-A are behind feature flags that default **OFF** (`config/features.yaml`), except
+`gui_kill_switch` (safety, ON). Research code (lake, ledger, validation) never touches live trading.
+Results and before/after numbers: `docs/PHASE_0B_TO_4_REPORT.md`.
+
+## [Phase 4] 2026-11-17: Exits, monitoring, operations
+- `ai_engine/module11_exit_optimizer.py`: 10 exit policies vs the fixed 1:3 baseline on identical entries. EA and fixed policies reproduce the simulator to 1e-12.
+- `ai_engine/module12_model_drift_monitor.py`: PSI, Brier, log loss, ECE, PF, expectancy, drawdown, slippage and live-vs-backtest divergence, escalating OK → REDUCE_WEIGHT → PAUSE → DISABLE. No automatic retraining.
+- `execution/scheduler.py`: exactly-once evaluation per closed candle, persisted in SQLite.
+- `execution/deployment.py` + `config/deployment_ladder.yaml`: BACKTEST → SHADOW → DEMO → LIMITED_LIVE → FULL, with written criteria and rollback triggers. `ConfigVersionStore` restores parameters exactly (fixes audit R-9).
+- Audit log: append-only `audit_log` table, enforced by SQLite triggers (`execution/state_store.py`).
+- Tests: a regression test (frozen data + seed → golden hash) and chaos tests (corrupt JSON, duplicate signal, process killed mid-order → reconciliation).
+
+## [Phase 3] 2026-11-17: Institutional risk & execution
+- `risk_engine/portfolio_expected_shortfall.py`: currency-factor exposures (incl. XAU), historical and filtered-historical ES and incremental ES, currency-cluster risk cap, 10 stress scenarios.
+- `risk_engine/position_sizer.py`: sizes from equity and the nearest floor, with official and internal floors tracked separately. Drawdown deleveraging at 50%, halt at 75%. Rounds lots down; rejects when min lot exceeds risk. Fractional-Kelly ceiling. Daily circuit breaker.
+- `config/account_policies/*.yaml`: Profile A (retail small) and Profile B (FTMO 2-Step Challenge / Verification, Funded Standard / Swing). FTMO rules verified on ftmo.com on 2026-11-17.
+- `execution/mt5_adapter.py`: typed exceptions, timeouts, retry on transient retcodes only, health check, startup reconciliation (adopt-and-alert by default), execution-quality monitor.
+- `execution/kill_switch.py` + GUI button + **EA v9.70** (compiled, **not deployed**): `KILL_SWITCH.json` blocks entries even when Python is dead; `flatten: true` closes AI positions. Protective-stop guarantee: an AI position without SL gets its stored SL back, or is closed.
+- `execution/kill_switch.alert`: alerts always go to `logs/alerts.jsonl`; Telegram and e-mail are sent only if `config/alerts.yaml` is filled in (no credentials stored).
+
+## [Phase 2] 2026-11-17: Strategy & AI intelligence
+- `ai_engine/module8_bayesian_strategy_intelligence.py`: Beta-Binomial P(win) with family-level shrinkage, shrunk average win and loss, exponential decay, and weight from the 10th-percentile posterior expectancy (max 1.5x). A calibrated deterioration test replaces Page-Hinkley, which false-alarmed. The legacy 38% rule is kept for comparison.
+- `ai_engine/module9_meta_labeling.py`: triple-barrier labels from the real exits, HGB champion vs GBM, calibration inside training folds only, abstention (expected R, ensemble disagreement, out-of-support check), permutation-importance stability. LightGBM, CatBoost and SHAP are not installed.
+- `ai_engine/module10_regime_transition.py`: transition features (ADX slope, ATR percentile and acceleration, EMA convergence, BB width, Kaufman ER, CUSUM change points, FX sessions); regime + confidence + stability; a regime risk multiplier for sizing only; a GMM-emission HMM forward filter refitted weekly on a rolling window.
+
+## [Phase 1] 2026-11-17: Research reliability
+- `backtester/advanced_validation.py`: purged walk-forward, CPCV, PSR/DSR, PBO (CSCV), block bootstrap CI, Monte Carlo breach probability, PASS/WATCH/REJECT promotion gate.
+- `research/run_phase1_validation.py`: Strategy Promotion Report on the development period. DSR uses the platform's real number of trials. Trials are logged.
+- `execution/shadow_log.py`: every candidate, including rejected ones, with each gate decision and a counterfactual outcome (flag `shadow_signal_logging`).
+- `ai_engine/position_aggregator.py` + Module 7 path: one trade per MT5 position with one net R (flag `module7_position_aggregation`; fixes audit L-12).
+
+## [Phase 0-B / 0-C] 2026-11-17: Data integrity & one simulator
+- `data_center/time_utils.py`: server-time → UTC with the NY_CLOSE rule. Verified empirically: 52 of 53 US/EU-DST-mismatch weeks open Monday 00:00 server time, and the weekly-open consistency is 98.6%. Includes `to_epoch_seconds()` (safe for us/ns data).
+- `data_center/quality.py`: duplicates, invalid OHLC, negative spread, bad-tick spikes (not news bars or weekend gaps), weekend bars and stale runs are quarantined. Zero spread is flagged.
+- `data_center/lake.py` + `history_backfill.py`: Hive-partitioned Parquet (UTC, closed bars only), backfilled from 2010 for H1/M15 (M1 from 2018 when the download completes).
+- `core/symbol_registry.py`: full SymbolSpec incl. swaps, triple-swap day, freeze level and margin currency. Suffix resolution. XAUUSD is a METAL.
+- `backtester/cost_model.py` + `config/cost_profiles.yaml`: Cost_R from the entry-bar spread, rollover widening, slippage, commission (FTMO **5 USD/lot RT, measured**; the old simulator assumed 3.50) and swap.
+- `research/manifest.py`: experiment manifest (git hash, data hash, versions, periods, seed), trials log, holdout access log. `config/research.yaml` holdout = 2026-05-01 onward.
+- `execution/state_store.py`: SQLite live state (orders + transitions, snapshots, audit log), single locked writer, WAL.
+- `strategies/engine_60_vectorized.py`: all 60 rules for every bar at once. **Bar-by-bar identical** to `engine_60` on real EURUSD M15, GBPJPY H1 and USDJPY M15 data.
+- `research/trade_simulator.py`: next-bar-open fills, gap-through-stop fills, M1 same-bar tie-break (else SL), EA break-even and partial management.
+- `research/build_ledger.py`: candidate ledger with outcomes, Cost_R, features and a dev/holdout tag.
+- Live-path flags (OFF): `data_closed_bars_only`, `features_long_warmup`.
+
 ## [Phase 0-A] 2026-11-16: Bridge & EA safety hotfix
 
 Fixes the S0 execution defects in `docs/UPGRADE_AUDIT.md` §0 (U1–U10). Details and before/after numbers: `docs/PHASE_0A_REPORT.md`.

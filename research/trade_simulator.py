@@ -24,6 +24,8 @@ from typing import Optional
 import numpy as np
 import pandas as pd
 
+from data_center.time_utils import to_epoch_seconds
+
 NONE = 10**9
 
 
@@ -38,7 +40,7 @@ class Bars:
 
     @classmethod
     def from_frame(cls, df: pd.DataFrame, tf_seconds: int, ts_col: str = "ts_utc") -> "Bars":
-        return cls(pd.to_datetime(df[ts_col], utc=True).astype("int64").to_numpy() // 10**9,
+        return cls(to_epoch_seconds(df[ts_col]),
                    df["open"].to_numpy(float), df["high"].to_numpy(float), df["low"].to_numpy(float),
                    df["close"].to_numpy(float), tf_seconds)
 

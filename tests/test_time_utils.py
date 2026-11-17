@@ -67,3 +67,14 @@ def test_candle_only_usable_after_close() -> None:
     m15 = 900
     assert not bar_is_closed(np.array([open_utc]), m15, open_utc + 899)[0]
     assert bar_is_closed(np.array([open_utc]), m15, open_utc + 900)[0]
+
+
+def test_to_epoch_seconds_any_resolution() -> None:
+    import pandas as pd
+    from data_center.time_utils import to_epoch_seconds
+
+    t = pd.Series(pd.to_datetime(["2026-11-16 09:30"], utc=True))
+    want = _ep(2026, 11, 16, 9, 30)
+    for unit in ("ns", "us", "ms", "s"):
+        assert to_epoch_seconds(t.dt.as_unit(unit))[0] == want, unit
+    assert to_epoch_seconds(["2026-11-16T09:30:00+00:00"])[0] == want

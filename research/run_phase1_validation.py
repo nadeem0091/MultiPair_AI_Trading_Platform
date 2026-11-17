@@ -78,7 +78,7 @@ def evaluate(policy: str, led: pd.DataFrame, n_trials: int, gate: PromotionGate,
     for unit, g in trades.groupby("unit"):
         g = g.sort_values("entry_ts")
         oos = g[g["entry_ts"] >= t_cut]
-        day = pd.to_datetime(oos["entry_ts"], unit="s", utc=True).dt.floor("D").astype("int64").to_numpy()
+        day = oos["entry_ts"].to_numpy() // 86400
         mc = monte_carlo_breach(day, oos[r_col].to_numpy(), 0.5, 3.8, 8.0, horizons=(20, 30, 60), n_sims=2000, seed=seed) if len(oos) else {}
         p30 = mc.get("30d", {}).get("p_any_breach")
         res = promotion_decision(unit, oos[r_col].to_numpy(), n_trials, var_sr, pbo["pbo"], p30, gate, seed)

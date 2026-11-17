@@ -16,6 +16,8 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
+from data_center.time_utils import to_epoch_seconds
+
 SHADOW_DB = os.path.join("database", "live_state.sqlite")
 
 SCHEMA = """
@@ -78,8 +80,7 @@ def resolve_counterfactuals(log: ShadowSignalLog, symbol: str, timeframe: str, b
     bar_ts = bars.ts
     idx, keep = [], []
     for r in rows:
-        t = int(datetime.fromisoformat(r["bar_time_utc"]).replace(tzinfo=timezone.utc).timestamp()) \
-            if "+" not in r["bar_time_utc"] else int(datetime.fromisoformat(r["bar_time_utc"]).timestamp())
+        t = int(to_epoch_seconds([r["bar_time_utc"]])[0])
         i = int(np.searchsorted(bar_ts, t))
         if i < len(bar_ts) and bar_ts[i] == t and i + max_hold < len(bar_ts):
             idx.append(i)

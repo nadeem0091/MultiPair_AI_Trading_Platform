@@ -21,6 +21,7 @@ import argparse
 import json
 import logging
 import os
+import shutil
 import sys
 import time
 from typing import Dict, List
@@ -143,6 +144,9 @@ def main(argv: List[str] | None = None) -> int:
             if led.empty:
                 summary[f"{sym}_{tf}"] = 0
                 continue
+            stale = os.path.join(LAKE_ROOT, "ledger", f"symbol={sym}", f"timeframe={tf}")
+            if os.path.isdir(stale):
+                shutil.rmtree(stale)          # derived data: replace the whole series, never mix runs
             write_partitions(led, sym, tf, kind="ledger", root=LAKE_ROOT)
             summary[f"{sym}_{tf}"] = int(len(led))
             logger.info("%s %s: %d candidates (%.0fs)", sym, tf, len(led), time.time() - t0)

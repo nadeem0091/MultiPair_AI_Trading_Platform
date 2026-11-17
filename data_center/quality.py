@@ -10,6 +10,8 @@ from typing import Dict, Tuple
 import numpy as np
 import pandas as pd
 
+from data_center.time_utils import to_epoch_seconds
+
 HARD_FLAGS = ("DUPLICATE_TIME", "NONPOSITIVE_PRICE", "OHLC_INCONSISTENT", "NEGATIVE_SPREAD",
               "PRICE_SPIKE", "WEEKEND_BAR", "STALE_FLAT_RUN")
 WARN_FLAGS = ("ZERO_SPREAD", "LOW_TICK_VOLUME")
@@ -48,7 +50,7 @@ def check_ohlc(df: pd.DataFrame, spike_mult: float = 25.0, stale_run: int = 5) -
     med_rng = _rolling_median_range(h, lo)
     prev_c = np.concatenate([[c[0]], c[:-1]])
     ts = d["ts_utc"]
-    secs = ts.astype("int64").to_numpy() // 10**9
+    secs = to_epoch_seconds(ts)
     dt = np.concatenate([[0], np.diff(secs)])
     bar_sec = int(np.median(dt[dt > 0])) if np.any(dt > 0) else 60
     contiguous = (dt > 0) & (dt <= 2 * bar_sec)
