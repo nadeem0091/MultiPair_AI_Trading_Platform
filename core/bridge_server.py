@@ -4,6 +4,7 @@ import hashlib
 import json
 import logging
 import os
+import threading
 import time
 import uuid
 from dataclasses import dataclass, asdict
@@ -110,6 +111,8 @@ class AtomicMQL5Bridge:
         os.makedirs("logs", exist_ok=True)
 
         self.sent_signal_ids: set[str] = set()
+        # heartbeat and publish both read-modify-write the outbox; serialise them within a process
+        self._io_lock = threading.RLock()
         self.execution_mode: str = "SHADOW_VALIDATION_ONLY"  # or "LIMITED_DEMO_AUTO_EXECUTION"
         self.last_write_error: Optional[str] = None
 
@@ -227,6 +230,10 @@ class AtomicMQL5Bridge:
     def send_heartbeat(self, ai_status: str = "ACTIVE") -> Dict[str, Any]:
         """Update the Python heartbeat in the outbox. Expired signals are pruned (flag
         ``bridge_prune_expired``), so a fresh heartbeat never makes an old signal look current."""
+        with self._io_lock:
+            return self._send_heartbeat(ai_status)
+
+    def _send_heartbeat(self, ai_status: str) -> Dict[str, Any]:
         existing = self.read_outbox()
         signals = existing.get("signals", [])
         now_utc = datetime.now(timezone.utc)
@@ -258,6 +265,14 @@ class AtomicMQL5Bridge:
         Validates and publishes an atomic trade instruction to MQL5.
         Never publishes if portfolio_risk_authorized is False or if signal_id is duplicate.
         """
+        with self._io_lock:
+            return self._publish(symbol, direction, strategy_id, magic_number, entry_price, stop_loss, take_profit,
+                                 lots, risk_percent, max_spread_pips, model_version, portfolio_risk_authorized,
+                                 decision_reason, expiry_seconds, custom_signal_id)
+
+    def _publish(self, symbol, direction, strategy_id, magic_number, entry_price, stop_loss, take_profit, lots,
+                 risk_percent, max_spread_pips, model_version, portfolio_risk_authorized, decision_reason,
+                 expiry_seconds, custom_signal_id) -> Dict[str, Any]:
         if not portfolio_risk_authorized:
             return {"published": False, "reason": "PORTFOLIO_RISK_NOT_AUTHORIZED"}
         if lots <= 0 or stop_loss <= 0 or take_profit <= 0:

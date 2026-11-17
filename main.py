@@ -14,7 +14,15 @@ if os.path.isdir(PLATFORM_ROOT):
 from core import profiles  # noqa: E402
 
 # Multi-broker: "--profile <name>" runs this instance in profiles/<name> with its own bridge folder
-profiles.activate(sys.argv)
+_profile = profiles.activate(sys.argv)
+
+# Headless background processes started by the GUI (no window)
+if "--engine" in sys.argv:
+    from execution.engine import main as _engine_main  # noqa: E402
+    raise SystemExit(_engine_main(_profile))
+if "--guard" in sys.argv:
+    from execution.ea_guard import main as _guard_main  # noqa: E402
+    raise SystemExit(_guard_main(_profile))
 
 from ui.main_window import MultiPairAITradingMainWindow  # noqa: E402
 

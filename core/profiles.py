@@ -164,3 +164,13 @@ def launch(name: str, root: Optional[str] = None) -> subprocess.Popen:
     root = root or root_dir()
     cmd = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, os.path.join(root, "main.py")]
     return subprocess.Popen(cmd + ["--profile", name], cwd=root)
+
+
+def profile_for_terminal(terminal_path: str, root: Optional[str] = None) -> Optional[str]:
+    """Profile whose configured terminal is ``terminal_path`` (the main profile also matches AUTO_DETECT -> FTMO)."""
+    norm = os.path.normcase(os.path.abspath(terminal_path or ""))
+    for p in list_profiles(root):
+        tp = p["terminal_path"]
+        if tp != "AUTO_DETECT" and os.path.normcase(os.path.abspath(tp)) == norm:
+            return p["name"]
+    return None

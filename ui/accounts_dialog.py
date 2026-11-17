@@ -94,8 +94,8 @@ class AccountsDialog(QDialog):
         self.setWindowTitle(f"Broker accounts (this window: {profiles.active_profile()})")
         self.resize(900, 380)
         lay = QVBoxLayout(self)
-        lay.addWidget(QLabel("Each account runs in its own window, with its own MT5 terminal and bridge folder.\n"
-                             "In that terminal, set the EA input InpBridgeFolder to the bridge folder shown here."))
+        lay.addWidget(QLabel("Every account runs in the background with its own MT5 terminal and bridge folder.\n"
+                             "'Show Selected' switches this window to that account (same as the Account dropdown)."))
         self.table = QTableWidget()
         self.table.setColumnCount(3)
         self.table.setHorizontalHeaderLabels(["Account", "MT5 terminal", "Bridge folder (EA InpBridgeFolder)"])
@@ -103,8 +103,8 @@ class AccountsDialog(QDialog):
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
         lay.addWidget(self.table)
         row = QHBoxLayout()
-        for text, fn in (("New Account...", self._new), ("Open Selected", self._open),
-                         ("Run Broker Setup (this window)", self._setup)):
+        for text, fn in (("New Account...", self._new), ("Show Selected", self._open),
+                         ("Run Broker Setup (shown account)", self._setup)):
             b = QPushButton(text)
             b.clicked.connect(fn)
             row.addWidget(b)
@@ -122,7 +122,7 @@ class AccountsDialog(QDialog):
         rows = profiles.list_profiles()
         self.table.setRowCount(len(rows))
         for i, p in enumerate(rows):
-            name = p["name"] + ("  (this window)" if p["name"] == profiles.active_profile() else "")
+            name = p["name"] + ("  (shown)" if p["name"] == profiles.active_profile() else "")
             for j, v in enumerate((name, p["terminal_path"], p["bridge_folder"])):
                 self.table.setItem(i, j, QTableWidgetItem(v))
         self._rows = rows
@@ -137,8 +137,8 @@ class AccountsDialog(QDialog):
                 f"1. In that MT5 terminal, attach AI_Execution_Bridge_EA and set\n"
                 f"   InpBridgeFolder = {d.created['bridge_folder']}\n"
                 f"   InpInitialCapital = the account's starting balance\n"
-                f"2. Select the account here and press 'Open Selected'.\n"
-                f"3. In the new window: Accounts -> 'Run Broker Setup (this window)'.\n"
+                f"2. Select it here and press 'Show Selected' (or pick it in the Account dropdown).\n"
+                f"3. Press 'Run Broker Setup (shown account)'.\n"
                 f"4. Optional: edit {d.created['dir']}\\config\\ftmo_rules.json (capital, loss limits).")
 
     def _selected(self):
@@ -149,11 +149,11 @@ class AccountsDialog(QDialog):
         p = self._selected()
         if p is None:
             return
-        if p["name"] == profiles.active_profile():
-            QMessageBox.information(self, "Already open", "That account is this window.")
-            return
-        profiles.launch(p["name"])
-        self.status.setText(f"Starting window for '{p['name']}'...")
+        parent = self.parent()
+        if parent is not None and hasattr(parent, "switch_profile"):
+            parent.switch_profile(p["name"])
+        self._fill()
+        self.status.setText(f"Showing account '{p['name']}'.")
 
     def _setup(self) -> None:
         if self.worker is not None:
@@ -163,6 +163,10 @@ class AccountsDialog(QDialog):
                                 "discover symbols, download candles and audit strategies?\n\n"
                                 "Takes a few minutes. No orders are placed.") != QMessageBox.Yes:
             return
+        import os
+        import time
+        from execution.engine import send_command
+        send_command(os.getcwd(), pause_until=time.time() + 1800)   # the engine must not write DuckDB meanwhile
         self.btn_setup.setEnabled(False)
         self.status.setText("Broker setup running...")
         self.worker = _SetupWorker()
@@ -170,6 +174,9 @@ class AccountsDialog(QDialog):
         self.worker.start()
 
     def _setup_done(self, lines: list) -> None:
+        import os
+        from execution.engine import send_command
+        send_command(os.getcwd(), pause_until=0)
         self.worker = None
         self.btn_setup.setEnabled(True)
         self.status.setText(" | ".join(lines))

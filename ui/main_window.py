@@ -1,12 +1,10 @@
 from __future__ import annotations
 import json
 import os
-import subprocess
-import sys
 from datetime import datetime, timezone
 from typing import Dict, List, Any
 
-from PySide6.QtCore import Qt, QThread, QTimer, Signal
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
     QListWidget, QStackedWidget, QLabel, QPushButton, QTableWidget,
@@ -17,24 +15,11 @@ from core import profiles
 from core.bridge_server import AtomicMQL5Bridge
 from core.feature_flags import is_enabled
 from execution import autopilot, kill_switch
+from execution.engine import read_json, send_command
 from ui.accounts_dialog import AccountsDialog
 from ui import ea_lab_dialog
-from core.ea_lab_config import EALabConfig
-from core.mt5_session import MT5_LOCK
 from ui.setup_wizard import PlatformSetupWizard
-
-
-class _AutopilotWorker(QThread):
-    """Runs one autopilot cycle off the GUI thread."""
-
-    done = Signal(dict)
-
-    def __init__(self, bridge: AtomicMQL5Bridge, state: "autopilot.AutopilotState") -> None:
-        super().__init__()
-        self.bridge, self.state = bridge, state
-
-    def run(self) -> None:
-        self.done.emit(autopilot.run_cycle(self.bridge, self.state).to_dict())
+from ui.supervisor import Supervisor
 
 
 class MultiPairAITradingMainWindow(QMainWindow):
@@ -65,26 +50,21 @@ class MultiPairAITradingMainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("MULTI-PAIR AI TRADING PLATFORM — v9.10 Autonomous FTMO Edition")
         self.resize(1480, 880)
-        self.setWindowTitle(self.windowTitle() + f"  [Account: {profiles.active_profile()}]")
-        # Each account profile has its own bridge folder (EA input InpBridgeFolder)
+        self.base_title = self.windowTitle()
+        # Every account runs in a background engine (no window); this window views / controls one of them
+        self.supervisor = Supervisor()
         self.bridge = AtomicMQL5Bridge(profiles.current_bridge_dir())
         self.ap_state = autopilot.AutopilotState.load()
-        self.ap_last_boundary = None
-        self.ap_worker = None
-        self.ap_last_text = "no cycle yet"
-        self.last_refresh: Dict[str, Any] = {}
-        self.lab_worker = None
         self.lab_dialog = None
+        self._switching = False
 
         self._apply_dark_theme()
         self._build_ui()
-        if self.ap_state.enabled and hasattr(self, "mode_combo"):
-            # Autopilot survives restarts: restore the execution mode it was running with
-            self.mode_combo.setCurrentText(self.ap_state.execution_mode)
-        self._refresh_autopilot_widgets()
+        self._sync_profile_widgets()
         self.refresh_all_views()
+        self.supervisor.ensure()
 
-        # 3-second live heartbeat & UI refresh timer
+        # 3-second UI refresh + engine supervision
         self.ui_timer = QTimer(self)
         self.ui_timer.timeout.connect(self._on_timer_tick)
         self.ui_timer.start(3000)
@@ -174,8 +154,15 @@ class MultiPairAITradingMainWindow(QMainWindow):
         top_bar.addWidget(self.lbl_top_banner)
         top_bar.addStretch()
 
-        btn_accounts = QPushButton(f"Accounts ({profiles.active_profile()})")
-        btn_accounts.clicked.connect(lambda: AccountsDialog(self).exec())
+        top_bar.addWidget(QLabel("Account:"))
+        self.acct_combo = QComboBox()
+        self.acct_combo.setMinimumWidth(150)
+        self._fill_account_combo()
+        self.acct_combo.currentTextChanged.connect(self.switch_profile)
+        top_bar.addWidget(self.acct_combo)
+
+        btn_accounts = QPushButton("Accounts")
+        btn_accounts.clicked.connect(self.open_accounts)
         top_bar.addWidget(btn_accounts)
 
         btn_lab = QPushButton("EA Lab")
@@ -290,112 +277,132 @@ class MultiPairAITradingMainWindow(QMainWindow):
         main_layout.addWidget(self.nav_list)
         main_layout.addWidget(right_container, stretch=1)
 
-    def _on_execution_mode_changed(self, new_mode: str) -> None:
-        self.bridge.execution_mode = new_mode
-        self.bridge.send_heartbeat(ai_status=f"MODE_CHANGED_TO_{new_mode}")
-        if getattr(self, "ap_state", None) is not None and self.ap_state.enabled:
-            self.ap_state.execution_mode = new_mode
-            self.ap_state.save()
-        self.lbl_top_banner.setText(f"MULTI-PAIR AI TRADING PLATFORM | Mode: {new_mode}")
+    # ------------------------------------------------------------------ accounts (one window, many engines)
 
-    def _on_timer_tick(self) -> None:
-        self.bridge.send_heartbeat(ai_status="AUTOPILOT_ON" if self.ap_state.enabled else "DESKTOP_UI_ONLINE")
+    def _fill_account_combo(self) -> None:
+        names = [p["name"] for p in profiles.list_profiles()]
+        self.acct_combo.blockSignals(True)
+        self.acct_combo.clear()
+        self.acct_combo.addItems(names)
+        self.acct_combo.setCurrentText(profiles.active_profile())
+        self.acct_combo.blockSignals(False)
+
+    def open_accounts(self) -> None:
+        AccountsDialog(self).exec()
+        self._fill_account_combo()
+        self.supervisor.ensure()
+
+    def switch_profile(self, name: str) -> None:
+        """View / control another account in this window (its engine keeps running in the background)."""
+        if not name or name == profiles.active_profile():
+            return
+        profiles.activate(["--profile", name])
+        self.bridge = AtomicMQL5Bridge(profiles.current_bridge_dir())
+        self.ap_state = autopilot.AutopilotState.load()
+        self._sync_profile_widgets()
+        self.refresh_all_views()
+        self.supervisor.ensure()
+
+    def _sync_profile_widgets(self) -> None:
+        name = profiles.active_profile()
+        env = read_json(os.path.join("config", "settings.json")).get("environment", {})
+        self.setWindowTitle(f"{self.base_title}  [Account: {name}]")
+        self.bridge.execution_mode = self.ap_state.execution_mode
+        if hasattr(self, "mode_combo"):
+            self.mode_combo.blockSignals(True)
+            self.mode_combo.setCurrentText(self.ap_state.execution_mode)
+            self.mode_combo.blockSignals(False)
+        self.lbl_top_banner.setText(f"{name.upper()} | {os.path.basename(os.path.dirname(env.get('mt5_terminal_path', '')))} | "
+                                    f"Mode: {self.ap_state.execution_mode}")
+        if hasattr(self, "acct_combo") and self.acct_combo.currentText() != name:
+            self.acct_combo.blockSignals(True)
+            self.acct_combo.setCurrentText(name)
+            self.acct_combo.blockSignals(False)
+        self._refresh_autopilot_widgets()
         if hasattr(self, "btn_kill"):
             self._refresh_kill_button()
-        self._autopilot_tick()
-        self._ea_lab_tick()
 
-    # ------------------------------------------------------------------ EA Lab (monitor, strategy lab, EA improve)
+    def _on_execution_mode_changed(self, new_mode: str) -> None:
+        # The account's engine reads the mode from its autopilot.json every second
+        self.ap_state = autopilot.AutopilotState.load()
+        self.ap_state.execution_mode = new_mode
+        self.ap_state.save()
+        self.bridge.execution_mode = new_mode
+        self._sync_profile_widgets()
+
+    def _on_timer_tick(self) -> None:
+        self.supervisor.ensure()
+        self.ap_state = autopilot.AutopilotState.load()
+        self._refresh_autopilot_widgets()
+        if hasattr(self, "btn_kill"):
+            self._refresh_kill_button()
+
+    # ------------------------------------------------------------------ EA Lab (runs in the main account's engine)
 
     def open_ea_lab(self) -> None:
         self.lab_dialog = ea_lab_dialog.EALabDialog(self, self.start_lab_jobs)
         self.lab_dialog.show()
 
-    def start_lab_jobs(self, jobs) -> bool:
-        if self.lab_worker is not None:
-            return False
-        self.lab_worker = ea_lab_dialog.JobWorker(jobs)
-        self.lab_worker.done.connect(self._on_lab_done)
-        self.lab_worker.start()
+    def start_lab_jobs(self, job_names) -> bool:
+        send_command(profiles.root_dir(), lab_jobs=list(job_names))
         return True
 
-    def _on_lab_done(self, lines) -> None:
-        self.lab_worker = None
-        if self.lab_dialog is not None and self.lab_dialog.isVisible():
-            self.lab_dialog.show_results(lines)
-
-    def _ea_lab_tick(self) -> None:
-        # Monitor / lab / EA improvement run from the main (default) account window only
-        if profiles.active_profile() != profiles.DEFAULT_PROFILE or self.lab_worker is not None or self.ap_worker is not None:
-            return
-        cfg = EALabConfig.load()
-        jobs = ea_lab_dialog.due_jobs(cfg, datetime.now(timezone.utc))
-        if jobs:
-            cfg.save()
-            self.start_lab_jobs(jobs)
-
-    # ------------------------------------------------------------------ autopilot
-
-    def _autopilot_tick(self) -> None:
-        if not self.ap_state.enabled or self.ap_worker is not None:
-            self._refresh_autopilot_widgets()
-            return
-        boundary = autopilot.cycle_due(datetime.now(timezone.utc).timestamp(), self.ap_last_boundary)
-        if boundary is not None:
-            self.ap_last_boundary = boundary
-            self.ap_last_text = "scanning..."
-            self.ap_worker = _AutopilotWorker(self.bridge, self.ap_state)
-            self.ap_worker.done.connect(self._on_autopilot_done)
-            self.ap_worker.start()
-        self._refresh_autopilot_widgets()
-
-    def _on_autopilot_done(self, res: Dict[str, Any]) -> None:
-        self.ap_worker = None
-        t = datetime.now().strftime("%H:%M")
-        if res["status"] == "OK":
-            self.ap_last_text = (f"{t}: {res['authorized']} authorized, {res['published']} published"
-                                 + (f", {res['rejected_stale']} stale skipped" if res["rejected_stale"] else ""))
-        else:
-            self.ap_last_text = f"{t}: {res['status']} - {res['reason']}"
-        self._refresh_autopilot_widgets()
-        self.refresh_all_views()
+    # ------------------------------------------------------------------ autopilot (state file; the engine runs it)
 
     def _refresh_autopilot_widgets(self) -> None:
         if not hasattr(self, "btn_autopilot"):
             return
+        stat = read_json(os.path.join("logs", "engine_status.json"))
+        running = self.supervisor.running(profiles.active_profile(), "engine")
+        last = stat.get("last_cycle") or {}
+        if last:
+            t = str(last.get("started_utc", ""))[11:16]
+            last_txt = (f"{t} UTC: {last.get('authorized', 0)} authorized, {last.get('published', 0)} published"
+                        if last.get("status") == "OK" else f"{t} UTC: {last.get('status')} {last.get('reason', '')[:60]}")
+            notes = last.get("notes") or []
+            if notes:
+                last_txt += f" ({notes[0]})"
+        else:
+            last_txt = "no cycle yet"
+        eng = "engine OK" if running else "engine starting..."
+        if stat.get("cycle_running"):
+            eng = "scanning..."
         if self.ap_state.enabled:
             self.btn_autopilot.setText("AUTOPILOT ON - Stop")
             self.btn_autopilot.setStyleSheet("background-color: #7C3AED; color: #FFFFFF;")
             nxt = datetime.fromtimestamp(autopilot.next_cycle_epoch(datetime.now(timezone.utc).timestamp())).strftime("%H:%M:%S")
-            self.lbl_autopilot.setText(f"next scan {nxt} | last {self.ap_last_text}")
+            self.lbl_autopilot.setText(f"{eng} | next {nxt} | last {last_txt}")
         else:
             self.btn_autopilot.setText("Start Autopilot")
             self.btn_autopilot.setStyleSheet("background-color: #4B5563; color: #FFFFFF;")
-            self.lbl_autopilot.setText("")
+            self.lbl_autopilot.setText(f"{eng} | last {last_txt}")
 
     def toggle_autopilot(self) -> None:
+        self.ap_state = autopilot.AutopilotState.load()
         if self.ap_state.enabled:
             self.ap_state.enabled = False
         else:
-            mode = self.bridge.execution_mode
-            msg = (f"Execution mode: {mode}\n\n"
-                   "Every 15 minutes, just after each M15 candle closes, the platform will:\n"
+            mode = self.ap_state.execution_mode
+            msg = (f"Account: {profiles.active_profile()}\nExecution mode: {mode}\n\n"
+                   "Every 15 minutes, just after each M15 candle closes, this account's engine will:\n"
                    "  1. refresh account + closed candles from MT5,\n"
                    "  2. run the AI scan,\n"
                    f"  3. publish up to {self.ap_state.max_signals_per_cycle} AUTHORIZED signals built on the latest candle.\n\n"
                    "It skips when the kill switch is on, the EA heartbeat is stale, the EA loss floor is active, "
-                   "or the market is closed. It keeps running after an app restart until you press Stop.\n\n"
-                   "Research note (docs/PHASE_0B_TO_4_REPORT.md): no strategy showed a positive expectancy after "
-                   "costs over 2010-2026. Expect losses in LIMITED mode.")
+                   "or the market is closed. It keeps running after an app restart until you press Stop.")
             if mode != "SHADOW_VALIDATION_ONLY":
                 msg += "\n\nLIMITED mode: the EA WILL open real orders on this account."
             if QMessageBox.question(self, "Start Autopilot", msg) != QMessageBox.Yes:
                 return
             self.ap_state.enabled = True
-            self.ap_state.execution_mode = mode
-            self.ap_last_boundary = None
         self.ap_state.save()
         self._refresh_autopilot_widgets()
+
+    def closeEvent(self, event) -> None:  # noqa: N802 - Qt API
+        # App closed = no trading: stop every account engine and EA guard
+        self.ui_timer.stop()
+        self.supervisor.stop_all()
+        super().closeEvent(event)
 
     def _refresh_kill_button(self) -> None:
         st = kill_switch.status(self.bridge.bridge_dir)
@@ -452,45 +459,19 @@ class MultiPairAITradingMainWindow(QMainWindow):
             self.refresh_all_views()
 
     def run_live_ai_scan_pipeline(self) -> None:
-        try:
-            with MT5_LOCK:
-                # Fresh account + closed candles first; the scan used to re-use the last collected bars
-                self.last_refresh = autopilot.refresh_market_data()
-                if getattr(sys, "frozen", False):
-                    # Inside the packaged .exe, sys.executable is the .exe itself, so
-                    # spawning it would launch a second GUI. Run Phase 5 in-process.
-                    import run_phase5_ai_engine
-                    run_phase5_ai_engine.main()
-                else:
-                    subprocess.run([sys.executable, "run_phase5_ai_engine.py"], check=False)
-            self.refresh_all_views()
-            QMessageBox.information(self, "AI Scan Complete", "All 28 Forex pairs scanned and evaluated by AI Modules 1–6.")
-        except Exception as exc:
-            QMessageBox.warning(self, "Scan Error", str(exc))
+        """Ask this account's engine to run one full cycle now (refresh, scan, publish fresh signals)."""
+        send_command(os.getcwd(), run_now=True)
+        QMessageBox.information(self, "Scan requested",
+                                f"The {profiles.active_profile()} engine is running a cycle now "
+                                "(fresh candles -> AI scan -> publish fresh AUTHORIZED signals).\n"
+                                "The result appears next to the Autopilot button in about 2 minutes.")
 
     def publish_authorized_signals_to_mql5(self) -> None:
         if kill_switch.status(self.bridge.bridge_dir).get("block_entries"):
             QMessageBox.warning(self, "Kill switch", "Kill switch is ON - nothing published.")
             return
-        offset = self.last_refresh.get("server_offset_sec")
-        if offset is None:
-            QMessageBox.warning(self, "Run scan first", "Run Live AI Scan first (it refreshes the candles).")
-            return
-        p5 = self._load_json("reports/phase5_ai_intelligence_report.json")
-        opps = p5.get("evaluated_opportunities", [])
-        server_now = datetime.now(timezone.utc).timestamp() + offset
-        # Only signals built on the latest closed candle; the EA still applies its own limits
-        chosen, stale = autopilot.select_signals(opps, server_now, max_signals=len(opps),
-                                                 open_symbols=self.last_refresh.get("open_ai_symbols"))
-        published_cnt = len(autopilot.publish_items(self.bridge, chosen, self.last_refresh))
-
-        self.refresh_all_views()
-        QMessageBox.information(
-            self,
-            "Bridge Queue Updated",
-            f"Published {published_cnt} authorized AI signals to MT5 Bridge ({self.bridge.outbox_file})."
-            + (f"\n{stale} skipped: built on an old candle - run the scan again." if stale else ""),
-        )
+        # Publishing is part of the cycle: signals are only valid on the candle they were built on
+        self.run_live_ai_scan_pipeline()
 
     def refresh_all_views(self) -> None:
         p2 = self._load_json("reports/phase2_broker_audit.json")
