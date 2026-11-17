@@ -15,12 +15,12 @@ bridge_heartbeat_staleness: true  # UI shows EA as disconnected when ea_heartbea
 # The EA-side fixes are MT5 inputs on AI_Execution_Bridge_EA (group "0-A Safety"), not flags in this file.
 
 # --- Phase 0-B: live data path (OFF = unchanged live behaviour; research uses database/lake) ---
-data_closed_bars_only: false      # collector stores closed bars only (fixes trading on the forming candle)
-features_long_warmup: false       # load 1,500-2,000 bars so indicator warm-up converges
+data_closed_bars_only: true       # collector stores closed bars only (fixes trading on the forming candle)
+features_long_warmup: true        # load 1,500-2,000 bars so indicator warm-up converges
 
 # --- Phase 1.3 ---
-shadow_signal_logging: false          # log every candidate, incl. rejected, with gate decisions (recommended: true)
-module7_position_aggregation: false   # Module 7 learns one trade per MT5 position (fixes partial/BE double counting)
+shadow_signal_logging: true           # log every candidate, incl. rejected, with gate decisions (recommended: true)
+module7_position_aggregation: true    # Module 7 learns one trade per MT5 position (fixes partial/BE double counting)
 
 # --- Phase 3.5 (safety: default ON; the button only writes KILL_SWITCH.json after confirmation) ---
 gui_kill_switch: true

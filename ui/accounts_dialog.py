@@ -21,7 +21,16 @@ class _SetupWorker(QThread):
         steps: List[Tuple[str, str]] = [("Broker & symbol discovery", "run_phase2_audit"),
                                         ("Data center (candles)", "run_phase3_datacenter"),
                                         ("Strategy audit", "run_phase4_strategies")]
+        from core.mt5_session import MT5_LOCK
         out = []
+        MT5_LOCK.acquire()
+        try:
+            self._steps(steps, out)
+        finally:
+            MT5_LOCK.release()
+        self.done.emit(out)
+
+    def _steps(self, steps, out) -> None:
         for label, mod in steps:
             try:
                 rc = __import__(mod).main()
@@ -31,7 +40,6 @@ class _SetupWorker(QThread):
             except Exception as exc:  # noqa: BLE001 - show the error instead of crashing the GUI
                 out.append(f"{label}: ERROR {type(exc).__name__}: {exc}")
                 break
-        self.done.emit(out)
 
 
 class NewAccountDialog(QDialog):

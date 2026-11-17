@@ -27,6 +27,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 import pandas as pd
 
+from core.mt5_session import MT5_LOCK
 from execution import kill_switch
 
 logger = logging.getLogger("AI_Trading_Platform.Autopilot")
@@ -76,6 +77,8 @@ class CycleResult:
     authorized: int = 0
     published: int = 0
     rejected_stale: int = 0
+    skipped_insight: int = 0
+    published_lab: int = 0
     published_ids: List[str] = field(default_factory=list)
     duration_sec: float = 0.0
 
@@ -161,8 +164,13 @@ def account_guard(heartbeat: Dict[str, Any], python_login: Any) -> Optional[str]
 
 
 def select_signals(opportunities: List[Dict[str, Any]], server_now_epoch: float, max_signals: int,
-                   open_symbols: Optional[set] = None) -> tuple[List[Dict[str, Any]], int]:
-    """AUTHORIZED + fresh + not already open on that symbol, best rank first. Returns (selected, n_stale)."""
+                   open_symbols: Optional[set] = None, avoid_cells: Optional[List[Dict[str, Any]]] = None,
+                   server_offset_sec: int = 0, skipped: Optional[List[str]] = None) -> tuple[List[Dict[str, Any]], int]:
+    """AUTHORIZED + fresh + not already open on that symbol, best rank first. Returns (selected, n_stale).
+
+    ``avoid_cells`` (cross-EA insight filter): skip signals in a (symbol, session) where every
+    monitored EA loses; skipped symbols are appended to ``skipped``.
+    """
     out, stale = [], 0
     seen = set(open_symbols or ())
     for item in opportunities:
@@ -176,6 +184,13 @@ def select_signals(opportunities: List[Dict[str, Any]], server_now_epoch: float,
         sym = c.get("symbol")
         if sym in seen:
             continue
+        if avoid_cells:
+            from ai_engine.ea_analyzer import signal_in_avoid_cell
+            hour_utc = int(((pd.Timestamp(bar).tz_localize(None).value // 10**9) - server_offset_sec) % 86400 // 3600)
+            if signal_in_avoid_cell(str(sym), hour_utc, avoid_cells):
+                if skipped is not None:
+                    skipped.append(str(sym))
+                continue
         seen.add(sym)
         out.append(item)
         if len(out) >= max_signals:
@@ -273,7 +288,54 @@ def _open_ai_symbols(mt5) -> set:
 
 def run_cycle(bridge, state: AutopilotState, scan_fn: Optional[Callable[[], Any]] = None,
               refresh_fn: Callable[..., Dict[str, Any]] = refresh_market_data) -> CycleResult:
-    """One full autopilot cycle. Never raises; the outcome is in the returned CycleResult."""
+    """One full autopilot cycle. Never raises; the outcome is in the returned CycleResult.
+
+    Holds ``MT5_LOCK`` for the whole cycle so the terminal monitor cannot switch the process's
+    MT5 connection to another terminal mid-cycle.
+    """
+    with MT5_LOCK:
+        return _run_cycle(bridge, state, scan_fn, refresh_fn)
+
+
+def _insight_avoid_cells() -> List[Dict[str, Any]]:
+    try:
+        from core.ea_lab_config import EALabConfig
+        if not EALabConfig.load().apply_insight_filter:
+            return []
+        from ai_engine.ea_analyzer import load_avoid_cells
+        return load_avoid_cells()
+    except Exception:  # noqa: BLE001 - the filter is optional; never block a cycle on it
+        return []
+
+
+def _publish_lab(bridge, state: AutopilotState, data: Dict[str, Any], server_now: float, used: int,
+                 used_symbols: set) -> List[str]:
+    """Strategy Lab strategies (config/ea_lab.json lab_auto_live) share the per-cycle signal cap."""
+    room = state.max_signals_per_cycle - used
+    if room <= 0:
+        return []
+    try:
+        from core.ea_lab_config import EALabConfig
+        cfg = EALabConfig.load()
+        if not cfg.lab_auto_live:
+            return []
+        from execution.lab_live import lab_signals
+        sigs = lab_signals(data["server_offset_sec"], server_now,
+                           set(data.get("open_ai_symbols") or ()) | {s for s in used_symbols if s},
+                           cfg.lab_live_min_status)
+    except Exception:  # noqa: BLE001 - lab signals are additive; never break the AI cycle
+        logger.exception("lab signals failed")
+        return []
+    ids = []
+    for sig in sigs[:room]:
+        r = bridge.publish_validated_signal(**sig)
+        if r.get("published"):
+            ids.append(r["signal_id"])
+    return ids
+
+
+def _run_cycle(bridge, state: AutopilotState, scan_fn: Optional[Callable[[], Any]],
+               refresh_fn: Callable[..., Dict[str, Any]]) -> CycleResult:
     t0 = time.time()
     res = CycleResult(started_utc=datetime.now(timezone.utc).isoformat())
     try:
@@ -309,10 +371,17 @@ def run_cycle(bridge, state: AutopilotState, scan_fn: Optional[Callable[[], Any]
         if kill_switch.status(bridge.bridge_dir).get("block_entries"):
             res.status, res.reason = "SKIPPED", "kill switch engaged during scan"
             return res
+        skipped: List[str] = []
         chosen, res.rejected_stale = select_signals(opps, server_now, state.max_signals_per_cycle,
-                                                    data.get("open_ai_symbols"))
+                                                    data.get("open_ai_symbols"), _insight_avoid_cells(),
+                                                    data["server_offset_sec"], skipped)
+        res.skipped_insight = len(skipped)
         res.published_ids = publish_items(bridge, chosen)
         res.published = len(res.published_ids)
+        lab_ids = _publish_lab(bridge, state, data, server_now, res.published,
+                               {c.get("consensus", {}).get("symbol") for c in chosen})
+        res.published_ids += lab_ids
+        res.published_lab = len(lab_ids)
         res.status = "OK"
     except Exception as exc:  # noqa: BLE001 - a failed cycle must never kill the GUI or the next cycle
         logger.exception("Autopilot cycle failed")

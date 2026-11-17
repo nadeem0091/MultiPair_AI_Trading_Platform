@@ -26,11 +26,11 @@ DEFAULT_FLAGS: Dict[str, bool] = {
     "bridge_persist_sent_ids": True,    # remember published signal_ids across restarts
     "bridge_heartbeat_staleness": True, # report the EA as disconnected when its heartbeat is stale
     # --- Phase 0-B: live data path (default OFF; research uses the clean lake regardless) ---
-    "data_closed_bars_only": False,     # collector skips the forming bar 0
-    "features_long_warmup": False,      # load 1,500-2,000 bars so EMA/ATR/ADX warm-up converges
+    "data_closed_bars_only": True,      # collector skips the forming bar 0
+    "features_long_warmup": True,       # load 1,500-2,000 bars so EMA/ATR/ADX warm-up converges
     # --- Phase 1.3 ---
-    "shadow_signal_logging": False,     # log every candidate + gate decisions to live_state.sqlite
-    "module7_position_aggregation": False,  # learn from one net R per MT5 position, not per deal
+    "shadow_signal_logging": True,      # log every candidate + gate decisions to live_state.sqlite
+    "module7_position_aggregation": True,   # learn from one net R per MT5 position, not per deal
     # --- Phase 3.5 (safety, default ON like Phase 0-A: the button only writes KILL_SWITCH.json) ---
     "gui_kill_switch": True,
 }

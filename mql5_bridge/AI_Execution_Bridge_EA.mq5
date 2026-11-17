@@ -21,16 +21,23 @@
 //|    if Python is dead; "flatten": true closes all AI positions    |
 //|  - Protective stop guarantee: an AI position without SL is given |
 //|    its stored SL, else closed immediately                        |
+//| v9.80 (self-improvement):                                        |
+//|  - AI_EA_Learned.mqh: per-symbol / per-session blocks, risk      |
+//|    multipliers, spread caps and BE / partial levels learned by   |
+//|    the platform from this EA's and other EAs' results. The       |
+//|    platform regenerates the file, recompiles and redeploys.      |
+//|  - InpUseLearnedSettings = false restores v9.70 behaviour        |
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Multi-Pair AI Trading Platform"
 #property link      "https://www.mql5.com"
-#property version   "9.70"
+#property version   "9.80"
 #property description "Universal Execution Controller with Auto Break-Even, Partial TP, Small Account Support and Phase 0-A safety guards"
 
 #include <Trade\Trade.mqh>
 #include <Trade\PositionInfo.mqh>
 #include <Trade\AccountInfo.mqh>
 #include <Trade\SymbolInfo.mqh>
+#include "AI_EA_Learned.mqh"
 
 CTrade        trade;
 CPositionInfo posInfo;
@@ -79,6 +86,9 @@ input bool   InpHonourKillSwitch      = true;   // KILL_SWITCH.json blocks entri
 input bool   InpGuaranteeStops        = true;   // AI position without SL -> restore SL or close it
 input int    InpStopGraceSec          = 5;      // seconds a new position may run without SL before action
 
+input group "=== 6. Self-Improvement (v9.80) ==="
+input bool   InpUseLearnedSettings    = true;   // Apply AI_EA_Learned.mqh (false = v9.70 behaviour)
+
 string g_processedSignalIds[];
 int    g_processedCount = 0;
 ulong  g_partialClosedTickets[];
@@ -88,6 +98,43 @@ int    g_partialCount = 0;
 //| Small helpers                                                    |
 //+------------------------------------------------------------------+
 bool IsAIMagic(long magic) { return(magic >= InpMagicMin && magic <= InpMagicMax); }
+
+//+------------------------------------------------------------------+
+//| Learned settings (AI_EA_Learned.mqh)                             |
+//+------------------------------------------------------------------+
+int AILIndex(string sym)
+{
+   if(!InpUseLearnedSettings) return(-1);
+   // Rules are keyed by the 6-letter pair, so broker suffixes (EURUSDm, EURUSD.r) match too
+   string key = StringSubstr(sym, 0, 6);
+   StringToUpper(key);
+   for(int i = 0; i < AIL_N; i++)
+      if(AIL_Symbols[i] == key) return(i);
+   return(-1);
+}
+int SessionBitUTC()
+{
+   MqlDateTime t; TimeToStruct(TimeGMT(), t);
+   if(t.hour < 7)  return(1);
+   if(t.hour < 12) return(2);
+   if(t.hour < 17) return(4);
+   return(8);
+}
+string LearnedBlockReason(string sym)
+{
+   int i = AILIndex(sym);
+   if(i < 0) return("");
+   if(AIL_Blocked[i]) return(StringFormat("LEARNED_BLOCK_SYMBOL (%s)", AIL_VERSION));
+   if((AIL_BlockedSessions[i] & SessionBitUTC()) != 0)
+      return(StringFormat("LEARNED_BLOCK_SESSION (bit %d, %s)", SessionBitUTC(), AIL_VERSION));
+   return("");
+}
+double LearnedRiskMult(string sym) { int i = AILIndex(sym); return(i < 0 ? 1.0 : MathMax(0.0, AIL_RiskMult[i])); }
+double LearnedMaxSpread(string sym) { int i = AILIndex(sym); return(i < 0 ? 0.0 : AIL_MaxSpreadPips[i]); }
+bool   UseBE()      { return(InpUseLearnedSettings ? AIL_UseBreakEven : InpUseAutoBreakEven); }
+double BETriggerR() { return(InpUseLearnedSettings ? AIL_BreakEvenTriggerR : InpBreakEvenTriggerR); }
+bool   UsePartial() { return(InpUseLearnedSettings ? AIL_UsePartial : InpUsePartialClose); }
+double PartialTriggerR() { return(InpUseLearnedSettings ? AIL_PartialTriggerR : InpPartialCloseTriggerR); }
 
 string ProcessedIdsPath() { return(InpBridgeFolder + "\\ea_processed_ids.txt"); }
 
@@ -439,7 +486,7 @@ void ManageOpenPositionsSmart()
       double currentR   = profitDist / oneRDist;
 
       // Auto Break-Even at +1.0R
-      if(InpUseAutoBreakEven && currentR >= InpBreakEvenTriggerR)
+      if(UseBE() && currentR >= BETriggerR())
       {
          double bePrice = isBuy ? sInfo.NormalizePrice(openP + 5 * pt) : sInfo.NormalizePrice(openP - 5 * pt);
          bool needsBE = isBuy ? (slP < bePrice - pt) : (slP > bePrice + pt || slP == 0.0);
@@ -448,7 +495,7 @@ void ManageOpenPositionsSmart()
       }
 
       // Auto 50% Partial Close at +1.5R (works when lots >= 2 * minLot)
-      if(InpUsePartialClose && currentR >= InpPartialCloseTriggerR && !IsTicketPartialClosed(tkt))
+      if(UsePartial() && currentR >= PartialTriggerR() && !IsTicketPartialClosed(tkt))
       {
          double minLot  = sInfo.LotsMin();
          double stepLot = sInfo.LotsStep();
@@ -481,7 +528,9 @@ void WriteEAHeartbeat()
    string js = "{\n";
    js += StringFormat("  \"ea_timestamp_utc\": \"%s\",\n", TimeToString(TimeGMT(), TIME_DATE | TIME_SECONDS));
    js += StringFormat("  \"ea_epoch\": %I64d,\n", (long)TimeGMT());
-   js += "  \"ea_version\": \"9.70-3.5\",\n";
+   js += "  \"ea_version\": \"9.80-learn\",\n";
+   js += "  \"learned_version\": \"" + AIL_VERSION + "\",\n";
+   js += StringFormat("  \"learned_enabled\": %s,\n", InpUseLearnedSettings ? "true" : "false");
    js += StringFormat("  \"kill_switch\": %d,\n", KillSwitchState());
    js += StringFormat("  \"login\": %I64d,\n", accInfo.Login());
    js += StringFormat("  \"is_demo\": %s,\n", isDemo ? "true" : "false");
@@ -593,6 +642,22 @@ void ProcessSignalChunk(string chunk, string mode)
       AppendExecutionFeedback(sigId, sym, "REJECTED", 0, lots, 0.0, "KILL_SWITCH_ENGAGED");
       return;
    }
+
+   string learnedReason = LearnedBlockReason(sym);
+   if(learnedReason != "")
+   {
+      AppendExecutionFeedback(sigId, sym, "REJECTED", 0, lots, 0.0, learnedReason);
+      return;
+   }
+   double riskMult = LearnedRiskMult(sym);
+   if(riskMult != 1.0)
+   {
+      lots   = lots * riskMult;
+      rskPct = rskPct * riskMult;
+   }
+   double learnedSpread = LearnedMaxSpread(sym);
+   if(learnedSpread > 0.0)
+      maxSp = (maxSp > 0.0) ? MathMin(maxSp, learnedSpread) : learnedSpread;
 
    if(!InpAllowDemoAutoExecution || mode == "SHADOW_VALIDATION_ONLY")
    {

@@ -18,6 +18,9 @@ from core.bridge_server import AtomicMQL5Bridge
 from core.feature_flags import is_enabled
 from execution import autopilot, kill_switch
 from ui.accounts_dialog import AccountsDialog
+from ui import ea_lab_dialog
+from core.ea_lab_config import EALabConfig
+from core.mt5_session import MT5_LOCK
 from ui.setup_wizard import PlatformSetupWizard
 
 
@@ -70,6 +73,8 @@ class MultiPairAITradingMainWindow(QMainWindow):
         self.ap_worker = None
         self.ap_last_text = "no cycle yet"
         self.last_refresh: Dict[str, Any] = {}
+        self.lab_worker = None
+        self.lab_dialog = None
 
         self._apply_dark_theme()
         self._build_ui()
@@ -172,6 +177,11 @@ class MultiPairAITradingMainWindow(QMainWindow):
         btn_accounts = QPushButton(f"Accounts ({profiles.active_profile()})")
         btn_accounts.clicked.connect(lambda: AccountsDialog(self).exec())
         top_bar.addWidget(btn_accounts)
+
+        btn_lab = QPushButton("EA Lab")
+        btn_lab.setStyleSheet("background-color: #0E7490; color: #FFFFFF;")
+        btn_lab.clicked.connect(self.open_ea_lab)
+        top_bar.addWidget(btn_lab)
 
         btn_wizard = QPushButton("Setup Wizard")
         btn_wizard.clicked.connect(self.open_setup_wizard)
@@ -293,6 +303,36 @@ class MultiPairAITradingMainWindow(QMainWindow):
         if hasattr(self, "btn_kill"):
             self._refresh_kill_button()
         self._autopilot_tick()
+        self._ea_lab_tick()
+
+    # ------------------------------------------------------------------ EA Lab (monitor, strategy lab, EA improve)
+
+    def open_ea_lab(self) -> None:
+        self.lab_dialog = ea_lab_dialog.EALabDialog(self, self.start_lab_jobs)
+        self.lab_dialog.show()
+
+    def start_lab_jobs(self, jobs) -> bool:
+        if self.lab_worker is not None:
+            return False
+        self.lab_worker = ea_lab_dialog.JobWorker(jobs)
+        self.lab_worker.done.connect(self._on_lab_done)
+        self.lab_worker.start()
+        return True
+
+    def _on_lab_done(self, lines) -> None:
+        self.lab_worker = None
+        if self.lab_dialog is not None and self.lab_dialog.isVisible():
+            self.lab_dialog.show_results(lines)
+
+    def _ea_lab_tick(self) -> None:
+        # Monitor / lab / EA improvement run from the main (default) account window only
+        if profiles.active_profile() != profiles.DEFAULT_PROFILE or self.lab_worker is not None or self.ap_worker is not None:
+            return
+        cfg = EALabConfig.load()
+        jobs = ea_lab_dialog.due_jobs(cfg, datetime.now(timezone.utc))
+        if jobs:
+            cfg.save()
+            self.start_lab_jobs(jobs)
 
     # ------------------------------------------------------------------ autopilot
 
@@ -413,15 +453,16 @@ class MultiPairAITradingMainWindow(QMainWindow):
 
     def run_live_ai_scan_pipeline(self) -> None:
         try:
-            # Fresh account + closed candles first; the scan used to re-use the last collected bars
-            self.last_refresh = autopilot.refresh_market_data()
-            if getattr(sys, "frozen", False):
-                # Inside the packaged .exe, sys.executable is the .exe itself, so
-                # spawning it would launch a second GUI. Run Phase 5 in-process.
-                import run_phase5_ai_engine
-                run_phase5_ai_engine.main()
-            else:
-                subprocess.run([sys.executable, "run_phase5_ai_engine.py"], check=False)
+            with MT5_LOCK:
+                # Fresh account + closed candles first; the scan used to re-use the last collected bars
+                self.last_refresh = autopilot.refresh_market_data()
+                if getattr(sys, "frozen", False):
+                    # Inside the packaged .exe, sys.executable is the .exe itself, so
+                    # spawning it would launch a second GUI. Run Phase 5 in-process.
+                    import run_phase5_ai_engine
+                    run_phase5_ai_engine.main()
+                else:
+                    subprocess.run([sys.executable, "run_phase5_ai_engine.py"], check=False)
             self.refresh_all_views()
             QMessageBox.information(self, "AI Scan Complete", "All 28 Forex pairs scanned and evaluated by AI Modules 1–6.")
         except Exception as exc:
