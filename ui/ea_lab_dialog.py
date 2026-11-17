@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 
 from core import profiles
 from core.ea_lab_config import EALabConfig
+from execution.engine import send_command
 from execution.lab_jobs import due_jobs, job_improve, job_lab, job_monitor  # noqa: F401 - re-exported for tests
 
 
@@ -320,22 +321,41 @@ class EALabDialog(QDialog):
         return w
 
     def _add_ea(self) -> None:
+        """Copy the EA into <root>/my_eas; the main engine backtests it on every account and routes what passes."""
+        import shutil
+        from execution.ea_shadow_tester import UPLOAD_DIR, forget
         path, _ = QFileDialog.getOpenFileName(self, "Your EA", "", "MT5 Expert (*.mq5 *.ex5)")
-        if path:
-            self._validate(path)
+        if not path:
+            return
+        d = _root(UPLOAD_DIR)
+        os.makedirs(d, exist_ok=True)
+        dst = os.path.join(d, os.path.basename(path))
+        if os.path.normcase(os.path.abspath(path)) != os.path.normcase(dst):
+            shutil.copyfile(path, dst)
+            src_dir = os.path.dirname(os.path.abspath(path))
+            for f in os.listdir(src_dir):              # include files the EA may need
+                if f.lower().endswith(".mqh"):
+                    shutil.copyfile(os.path.join(src_dir, f), os.path.join(d, f))
+        forget(dst)
+        self._queue_test(os.path.basename(path))
 
     def _validate(self, path) -> None:
-        """Backtest on every connected account (FTMO, Exness, ...), no questions; route what passes."""
-        from execution.ea_shadow_tester import validate_ea
+        """Re-test: forget the file's last test and queue it for the engine."""
+        from execution.ea_shadow_tester import forget
         if not path or not os.path.isfile(path):
             QMessageBox.warning(self, "EA", f"File not found: {path}")
             return
-        names = [p["name"] for p in profiles.list_profiles()]
-        self.status.setText(f"Testing {os.path.basename(path)} on every account ({', '.join(names)}) with its own broker "
-                            "data. A tester copy of each terminal opens, tests and closes by itself; this takes a while. "
-                            "Strategies that pass go into the AI execution bridge automatically.")
-        self._start(lambda: validate_ea(path),
-                    lambda r: (self.status.setText(self._validate_summary(r)), self.refresh()))
+        forget(path)
+        self._queue_test(os.path.basename(path))
+
+    def _queue_test(self, name: str) -> None:
+        send_command(profiles.root_dir(), lab_jobs=["my_eas"])
+        self.status.setText(
+            f"{name}: queued. The main engine backtests it on every account ({', '.join(p['name'] for p in profiles.list_profiles())}) "
+            "with each broker's own data, then routes the strategies that pass into the AI bridge. This takes a while "
+            "(also when this window or the app is closed and reopened); results appear here. New or changed EAs "
+            f"in {_root('my_eas')}, in any MT5's MQL5\Experts\MyEAs and attached in your accounts are re-tested by "
+            "themselves every hour.")
 
     @staticmethod
     def _validate_summary(r: Dict[str, Any]) -> str:

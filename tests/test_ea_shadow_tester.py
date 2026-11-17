@@ -63,3 +63,18 @@ def test_summary_store_and_guard_verdicts(tmp_path, monkeypatch) -> None:
         "S1": {"magic": 906001, "verdict": "LOSING"}}}}})
     assert t.backtest_verdicts() == {(123, 906001): "LOSING"}
     assert json.load(open(tmp_path / "reports" / "ea_backtests.json"))["eas"]["MyEA"]["accounts"]
+
+
+def test_watch_retests_new_and_changed_files(tmp_path, monkeypatch) -> None:
+    f = tmp_path / "my.mq5"
+    f.write_text("v1")
+    monkeypatch.setattr(t, "watched_files", lambda root=None: [str(f)])
+    (tmp_path / "config").mkdir()
+    assert t.changed_files(str(tmp_path)) == [str(f)]
+    t.mark_tested(str(f), "ok", str(tmp_path))
+    assert t.changed_files(str(tmp_path)) == []
+    f.write_text("v2")                                            # you updated the EA
+    assert t.changed_files(str(tmp_path)) == [str(f)]
+    t.mark_tested(str(f), "ok", str(tmp_path))
+    t.forget(str(f), str(tmp_path))                               # 'Re-test' button
+    assert t.changed_files(str(tmp_path)) == [str(f)]

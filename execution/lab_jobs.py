@@ -33,7 +33,13 @@ def job_improve() -> str:
     return f"EA improve: {r['action']} {r.get('version', '')} {dep}".strip()
 
 
-JOBS: Dict[str, Callable[[], str]] = {"monitor": job_monitor, "lab": job_lab, "improve": job_improve}
+def job_my_eas() -> str:
+    from execution.ea_shadow_tester import job_test_new_eas
+    return job_test_new_eas()
+
+
+JOBS: Dict[str, Callable[[], str]] = {"monitor": job_monitor, "lab": job_lab, "improve": job_improve,
+                                      "my_eas": job_my_eas}
 
 
 def due_jobs(cfg: EALabConfig, now: datetime) -> List[Callable[[], str]]:
@@ -42,8 +48,8 @@ def due_jobs(cfg: EALabConfig, now: datetime) -> List[Callable[[], str]]:
     if cfg.lab_enabled and now.hour >= cfg.lab_hour_utc and cfg.last_lab_date != today:
         cfg.last_lab_date = today
         cfg.last_monitor_utc = now.timestamp()
-        return [job_monitor, job_lab] + ([job_improve] if cfg.ea_auto_improve else [])
+        return [job_monitor, job_my_eas, job_lab] + ([job_improve] if cfg.ea_auto_improve else [])
     if cfg.monitor_enabled and now.timestamp() - cfg.last_monitor_utc >= cfg.monitor_every_min * 60:
         cfg.last_monitor_utc = now.timestamp()
-        return [job_monitor] + ([job_improve] if cfg.ea_auto_improve and cfg.last_lab_date is None else [])
+        return [job_monitor, job_my_eas] + ([job_improve] if cfg.ea_auto_improve and cfg.last_lab_date is None else [])
     return []

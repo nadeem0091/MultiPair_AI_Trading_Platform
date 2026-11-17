@@ -192,13 +192,14 @@ def test_active_lab_strategies_and_lot_size(tmp_path) -> None:
 
 def test_scheduler_daily_and_hourly() -> None:
     from core.ea_lab_config import EALabConfig
+    from execution.lab_jobs import job_my_eas
     from ui.ea_lab_dialog import due_jobs, job_improve, job_lab, job_monitor
     cfg = EALabConfig(last_monitor_utc=0.0, last_lab_date="2026-11-16")
     noon = datetime(2026, 11, 17, 12, 0, tzinfo=timezone.utc)
-    assert due_jobs(cfg, noon) == [job_monitor]
+    assert due_jobs(cfg, noon) == [job_monitor, job_my_eas]
     assert due_jobs(cfg, noon) == []                                   # hourly, not every tick
     night = datetime(2026, 11, 17, 22, 5, tzinfo=timezone.utc)
-    assert due_jobs(cfg, night) == [job_monitor, job_lab, job_improve]
+    assert due_jobs(cfg, night) == [job_monitor, job_my_eas, job_lab, job_improve]
     assert due_jobs(cfg, night) == []                                  # once per day
 
 

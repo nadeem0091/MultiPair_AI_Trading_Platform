@@ -18,6 +18,12 @@ Results and before/after numbers: `docs/PHASE_0B_TO_4_REPORT.md`.
   - The account's engine sizes each request (strategy risk %, account specs), drops stale ones, and publishes it through the normal path (news filter, kill switch, live sizer).
   - The AI bridge EA opens the trade with a routed AI magic (967000-967999). Decisions are logged in `logs/ea_routes.jsonl`.
 - EA Lab -> My EAs: one "Upload my EA" button. It shows per account and per strategy: trades, win %, net, PF, verdict and shadow status.
+- **Automatic (re)testing**: the main engine's hourly EA Lab run (and an upload) runs `my_eas`.
+  - It tests every new or changed EA (by SHA-1) in `<root>/my_eas`, in any MT5's `MQL5\Experts\MyEAs`, and attached in an account (its real source). An updated EA is re-tested and re-routed.
+  - Upload copies the file into `my_eas` and queues the job; the GUI does not have to stay open.
+  - State is kept in `config/ea_watch.json`. Platform build copies go into `MyEAs\_platform`, which is not watched.
+- Routed copies switch off the EA's own basket / close-all and loss-limit inputs. The AI side owns account risk; otherwise those inputs block entries and retry closes on every tick.
+- When an account has no AI bridge EA running, its signal terminal also runs the AI bridge EA (`executor`) with AutoTrading on. This is set for Exness.
 - `ea_deployer.compile_ea`: `/compile:"path"` quoting, so EA file names with spaces compile.
 
 ## [Attached-EA adoption & GUI fit] 2026-11-17

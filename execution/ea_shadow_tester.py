@@ -44,6 +44,7 @@ CLONES = "tester_terminals"
 BT_DB = os.path.join("database", "ea_backtest.sqlite")
 BT_REPORT = os.path.join("reports", "ea_backtests.json")
 SUBDIR = "MyEAs"
+PLATFORM_DIR = "_platform"      # compile copies + routed builds (not watched)
 DEFAULT_SYMBOLS = ("EURUSD", "GBPUSD", "USDJPY", "XAUUSD")
 _SKIP_INSTALL = {"bases", "logs", "tester", "mql5", "config", "profiles", "temp", "liveupdate"}
 
@@ -146,7 +147,7 @@ def install_into_clone(ea_file: str, clone: Dict[str, str]) -> Tuple[str, str]:
     # Compiled with the live terminal's MetaEditor (same build, has the standard library) in its
     # MQL5\Experts\MyEAs folder - only a file there, never attached to a chart - then copied over.
     from execution.ea_deployer import compile_ea
-    live_dir = os.path.join(clone["live_data"], "MQL5", "Experts", SUBDIR)
+    live_dir = os.path.join(clone["live_data"], "MQL5", "Experts", SUBDIR, PLATFORM_DIR)
     os.makedirs(live_dir, exist_ok=True)
     srcdir = os.path.dirname(os.path.abspath(ea_file))
     for f in os.listdir(srcdir):
@@ -443,3 +444,83 @@ def backtest_verdicts() -> Dict[Tuple[int, int], str]:
                 if st.get("magic") and acc.get("login"):
                     out[(int(acc["login"]), int(st["magic"]))] = st.get("verdict", "")
     return out
+
+
+# ---------------------------------------------------------------- automatic (re)testing
+
+UPLOAD_DIR = "my_eas"
+WATCH_STATE = os.path.join("config", "ea_watch.json")
+
+
+def _sha1(path: str) -> str:
+    import hashlib
+    with open(path, "rb") as f:
+        return hashlib.sha1(f.read()).hexdigest()
+
+
+def watched_files(root: Optional[str] = None) -> List[str]:
+    """EAs to keep tested: uploads (``<root>/my_eas``), every terminal's ``MQL5\Experts\MyEAs`` and the
+    EAs attached in each account's terminal. Source (.mq5) preferred; .ex5 only when no source."""
+    from core import profiles
+    from execution.ea_deployer import terminal_data_dirs
+    from execution.ea_discovery import discover
+    root = root or _root()
+    cands: List[str] = []
+    cands += glob.glob(os.path.join(root, UPLOAD_DIR, "*.mq5")) + glob.glob(os.path.join(root, UPLOAD_DIR, "*.ex5"))
+    for info in profiles.list_profiles(root):         # attached in an account: its real source wins
+        for ea in discover(info["terminal_path"]):
+            if ea.get("source"):
+                cands.append(ea["source"])
+    for t in terminal_data_dirs():
+        d = os.path.join(t["experts"], SUBDIR)
+        cands += glob.glob(os.path.join(d, "*.mq5")) + glob.glob(os.path.join(d, "*.ex5"))
+    out, names = [], set()
+    for p in cands:
+        n, ext = os.path.splitext(os.path.basename(p))
+        if n.endswith("_AI") or n.startswith("AI_Execution_Bridge") or n.lower() == "ai_route":
+            continue
+        if ext.lower() == ".ex5" and os.path.isfile(p[:-4] + ".mq5"):
+            continue
+        if n.lower() in names:                 # same EA in several places: first (upload) wins
+            continue
+        names.add(n.lower())
+        out.append(p)
+    return out
+
+
+def changed_files(root: Optional[str] = None) -> List[str]:
+    root = root or _root()
+    from execution.engine import read_json
+    st = read_json(os.path.join(root, WATCH_STATE))
+    return [p for p in watched_files(root) if st.get(p, {}).get("sha") != _sha1(p)]
+
+
+def mark_tested(path: str, status: str, root: Optional[str] = None) -> None:
+    from execution.engine import _write_json, read_json
+    sp = os.path.join(root or _root(), WATCH_STATE)
+    st = read_json(sp)
+    st[path] = {"sha": _sha1(path), "utc": datetime.now(timezone.utc).isoformat(), "status": status}
+    _write_json(sp, st)
+
+
+def forget(path: str, root: Optional[str] = None) -> None:
+    """Re-test this file on the next run."""
+    from execution.engine import _write_json, read_json
+    sp = os.path.join(root or _root(), WATCH_STATE)
+    st = read_json(sp)
+    st.pop(path, None)
+    _write_json(sp, st)
+
+
+def job_test_new_eas(max_eas: int = 1) -> str:
+    """Engine job: backtest + route new or changed EAs (one per run: a full test takes a while)."""
+    todo = changed_files()
+    done = []
+    for p in todo[:max_eas]:
+        r = validate_ea(p)
+        summary = "; ".join(f"{k}: {a.get('status')} {a.get('all', {}).get('verdict', a.get('error', ''))}"
+                            for k, a in r.get("accounts", {}).items())
+        mark_tested(p, summary)
+        done.append(f"{os.path.basename(p)} -> {summary} | routing: {r.get('routing')}")
+    left = len(todo) - len(done)
+    return "My EAs: " + (" || ".join(done) if done else "nothing new") + (f" ({left} more queued)" if left > 0 else "")

@@ -93,7 +93,7 @@ def build_routed(ea_file: str, ea: str, live_data: str, live_metaeditor: str, br
     from execution.ea_discovery import read_text
     if not ea_file.lower().endswith(".mq5"):
         raise ValueError("routing needs the EA's .mq5 source")
-    d = os.path.join(live_data, "MQL5", "Experts", "MyEAs")
+    d = os.path.join(live_data, "MQL5", "Experts", "MyEAs", "_platform")
     os.makedirs(d, exist_ok=True)
     shutil.copyfile(os.path.join(_root(), "mql5_bridge", "AI_Route.mqh"), os.path.join(d, "AI_Route.mqh"))
     srcdir = os.path.dirname(os.path.abspath(ea_file))
@@ -114,6 +114,7 @@ def build_routed(ea_file: str, ea: str, live_data: str, live_metaeditor: str, br
 # ---------------------------------------------------------------- signal terminal
 
 _EXIT_WORDS = re.compile(r"basket|friday|closeall|close_all|closeon|flatten|equitystop|trail", re.I)
+_LOSS_WORDS = re.compile(r"dailyloss|daily_loss|maxloss|max_loss|drawdown|maxdd|equitystop", re.I)
 
 
 def exit_input_overrides(src: str) -> Dict[str, str]:
@@ -121,8 +122,12 @@ def exit_input_overrides(src: str) -> Dict[str, str]:
 
     The routed copy runs on the same account, so it would otherwise act on every real position
     (its closes are no-ops, but it would retry on every tick)."""
-    return {k: "false" for k, v in re.findall(r"input\s+bool\s+(\w+)\s*=\s*(true|false)", src)
-            if v == "true" and _EXIT_WORDS.search(k)}
+    out = {k: "false" for k, v in re.findall(r"input\s+bool\s+(\w+)\s*=\s*(true|false)", src)
+           if v == "true" and _EXIT_WORDS.search(k)}
+    # the EA's own loss limits would block its entries / close everything: the AI side owns account risk
+    out.update({k: "0.0" for k, v in re.findall(r"input\s+double\s+(\w+)\s*=\s*([0-9.]+)", src)
+                if float(v) > 0 and _LOSS_WORDS.search(k)})
+    return out
 
 
 def _chart(template: str, symbol: str, period: str, expert_name: str, expert_path: str,
