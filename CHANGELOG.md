@@ -4,6 +4,21 @@ All entries below 0-A are behind feature flags that default **OFF** (`config/fea
 `gui_kill_switch` (safety, ON). Research code (lake, ledger, validation) never touches live trading.
 Results and before/after numbers: `docs/PHASE_0B_TO_4_REPORT.md`.
 
+## [Daily trade limit + luxury terminal UI] 2026-11-20
+- **Max trades / day per account** (`execution/trade_limit.py`). Set it in the main window's top bar (0 = no limit). It is stored in that account's `config/autopilot.json` as `max_trades_per_day`.
+  - Every entry path goes through `autopilot.publish_signals` and counts against it: AI scan, lab strategies, COPY trades and routed EA strategies.
+  - The trading day resets at midnight Prague time (FTMO's daily-loss day).
+  - Signals over the limit are not sent and are noted in the cycle notes.
+  - The top bar shows "today used / limit" in amber when near the limit and red when it is reached.
+- **UI**: a Rolls-Royce-inspired luxury identity (`ui/theme.py`), applied to the whole QApplication so every window and dialog uses it.
+  - Obsidian black #101113 dominates, with near-black glass panels lit from above.
+  - Champagne gold #C6A66B appears only on hairline top edges, the active nav item, section labels and the one primary action (AI Scan Now), as a metallic gradient.
+  - The sidebar is a floating black panel and the header is a glass bar with deep shadows. There is no neon or bright gradient.
+  - Profit / loss and BUY / SELL stay distinct green / red in every table.
+  - Motion is slow and cinematic: the engine status dot breathes (1.6 s), balance / equity / P&L flash green or red when they move, and pages fade in.
+- Setup Wizard and EA Lab lost their own colours and use the shared theme. Long explanation labels wrap.
+- Claude skill `ultimate-3d-4d-ui-ux-designer` (user skills folder) records the design method.
+
 ## [Upload EA -> test on every account -> AI bridge] 2026-11-17
 - `execution/ea_shadow_tester.py`: an uploaded EA (.mq5 or .ex5) is backtested on every account's own broker data, with no questions asked.
   - Each account gets a portable tester copy of its terminal (`tester_terminals/<profile>`). The live terminal keeps trading.

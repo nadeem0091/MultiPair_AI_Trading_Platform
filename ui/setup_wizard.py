@@ -17,7 +17,6 @@ class PlatformSetupWizard(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Multi-Pair AI Trading Platform — Setup Wizard")
         self.resize(540, 420)
-        self.setStyleSheet("background-color: #111827; color: #F9FAFB; font-family: Segoe UI; font-size: 13px;")
 
         with open("config/settings.json", "r", encoding="utf-8-sig") as f:
             self.settings = json.load(f)
@@ -26,13 +25,12 @@ class PlatformSetupWizard(QDialog):
 
         layout = QVBoxLayout(self)
         title = QLabel("<h2>Platform & FTMO Account Setup Wizard</h2>")
-        title.setStyleSheet("color: #38BDF8;")
+        title.setObjectName("pageTitle")
         layout.addWidget(title)
 
         # MT5 Path
         layout.addWidget(QLabel("1. MetaTrader 5 Terminal Path (or AUTO_DETECT):"))
         self.mt5_path_edit = QLineEdit(self.settings["environment"].get("mt5_terminal_path", "AUTO_DETECT"))
-        self.mt5_path_edit.setStyleSheet("background:#1F2937; padding:6px; border:1px solid #374151;")
         layout.addWidget(self.mt5_path_edit)
 
         # FTMO Capital
@@ -41,7 +39,6 @@ class PlatformSetupWizard(QDialog):
         self.cap_spin.setRange(1000.0, 2000000.0)
         self.cap_spin.setSingleStep(10000.0)
         self.cap_spin.setValue(float(self.ftmo_rules.get("initial_capital_usd", 10000.0)))
-        self.cap_spin.setStyleSheet("background:#1F2937; padding:6px; border:1px solid #374151;")
         layout.addWidget(self.cap_spin)
 
         # Risk Per Trade %
@@ -50,7 +47,6 @@ class PlatformSetupWizard(QDialog):
         self.risk_spin.setRange(0.10, 2.50)
         self.risk_spin.setSingleStep(0.05)
         self.risk_spin.setValue(float(self.ftmo_rules["internal_hard_safety_limits"].get("max_risk_per_trade_pct", 0.50)))
-        self.risk_spin.setStyleSheet("background:#1F2937; padding:6px; border:1px solid #374151;")
         layout.addWidget(self.risk_spin)
 
         # Forex Majors & Crosses checkboxes
@@ -64,10 +60,9 @@ class PlatformSetupWizard(QDialog):
 
         btn_row = QHBoxLayout()
         save_btn = QPushButton("Save Configuration & Verify")
-        save_btn.setStyleSheet("background-color: #10B981; color: #FFFFFF; font-weight: bold; padding: 8px 16px; border-radius: 4px;")
+        save_btn.setObjectName("primary")
         save_btn.clicked.connect(self.save_and_close)
         cancel_btn = QPushButton("Close")
-        cancel_btn.setStyleSheet("background-color: #374151; color: #FFFFFF; padding: 8px 16px; border-radius: 4px;")
         cancel_btn.clicked.connect(self.reject)
         btn_row.addWidget(save_btn)
         btn_row.addWidget(cancel_btn)

@@ -6,6 +6,8 @@ from datetime import datetime, timezone
 from typing import Dict, List, Any
 
 from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import QSpinBox
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
     QListWidget, QStackedWidget, QLabel, QPushButton, QTableWidget,
@@ -21,6 +23,7 @@ from ui.accounts_dialog import AccountsDialog
 from ui import ea_lab_dialog
 from ui.setup_wizard import PlatformSetupWizard
 from ui.supervisor import Supervisor
+from ui import theme
 
 
 class MultiPairAITradingMainWindow(QMainWindow):
@@ -71,111 +74,88 @@ class MultiPairAITradingMainWindow(QMainWindow):
         self.ui_timer.start(3000)
 
     def _apply_dark_theme(self) -> None:
-        self.setStyleSheet(
-            """
-            QMainWindow, QWidget {
-                background-color: #0B0F19;
-                color: #E5E7EB;
-                font-family: 'Segoe UI', Arial, sans-serif;
-                font-size: 13px;
-            }
-            QListWidget {
-                background-color: #111827;
-                border-right: 1px solid #1F2937;
-                font-size: 13px;
-                padding: 6px;
-            }
-            QListWidget::item {
-                padding: 10px 12px;
-                border-radius: 5px;
-                margin-bottom: 3px;
-            }
-            QListWidget::item:selected {
-                background-color: #0284C7;
-                color: #FFFFFF;
-                font-weight: bold;
-            }
-            QTableWidget {
-                background-color: #111827;
-                alternate-background-color: #161F30;
-                gridline-color: #1F2937;
-                color: #F3F4F6;
-                border: 1px solid #1F2937;
-            }
-            QHeaderView::section {
-                background-color: #1E293B;
-                color: #38BDF8;
-                font-weight: bold;
-                padding: 6px;
-                border: 1px solid #334155;
-            }
-            QPushButton {
-                background-color: #0284C7;
-                color: #FFFFFF;
-                font-weight: bold;
-                padding: 8px 14px;
-                border-radius: 5px;
-                border: none;
-            }
-            QPushButton:hover {
-                background-color: #0369A1;
-            }
-            QTextEdit {
-                background-color: #0F172A;
-                color: #A7F3D0;
-                border: 1px solid #1E293B;
-                font-family: Consolas, monospace;
-                font-size: 12px;
-            }
-            """
-        )
+        # Luxury terminal identity (obsidian + champagne gold) on every window and dialog: ui/theme.py
+        theme.apply()
 
     def _build_ui(self) -> None:
         central = QWidget()
         self.setCentralWidget(central)
         main_layout = QHBoxLayout(central)
-        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setContentsMargins(12, 12, 0, 12)
         main_layout.setSpacing(0)
 
-        # Left Navigation Sidebar (15 Sections)
+        # Left Navigation Sidebar (15 Sections) under the brand
+        sidebar = QFrame()
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(226)
+        theme.depth(sidebar, 3)
+        sb = QVBoxLayout(sidebar)
+        sb.setContentsMargins(12, 22, 8, 14)
+        sb.setSpacing(2)
+        brand = QLabel("MULTI-PAIR AI")
+        brand.setObjectName("brand")
+        brand_sub = QLabel("TRADING PLATFORM")
+        brand_sub.setObjectName("brandSub")
+        sb.addWidget(brand)
+        sb.addWidget(brand_sub)
+        sb.addSpacing(12)
+        rule = QFrame()
+        rule.setObjectName("brandRule")
+        sb.addWidget(rule)
+        sb.addSpacing(10)
         self.nav_list = QListWidget()
-        self.nav_list.setFixedWidth(235)
+        self.nav_list.setObjectName("nav")
         for title in self.SECTION_TITLES:
             self.nav_list.addItem(title)
+        sb.addWidget(self.nav_list, stretch=1)
 
         # Right Content Area
         right_container = QWidget()
         right_layout = QVBoxLayout(right_container)
-        right_layout.setContentsMargins(14, 12, 14, 12)
+        right_layout.setContentsMargins(16, 14, 16, 12)
+        right_layout.setSpacing(10)
 
-        # Top bar, two rows so it fits any screen: account + status, then the action buttons
+        # Hero bar (raised): account + live status, then the actions and your daily trade limit
+        hero = QFrame()
+        hero.setObjectName("hero")
+        theme.depth(hero, 3)
+        hl = QVBoxLayout(hero)
+        hl.setContentsMargins(16, 12, 16, 12)
+        hl.setSpacing(10)
         head_row = QHBoxLayout()
-        head_row.addWidget(QLabel("Account:"))
+        acc_lbl = QLabel("ACCOUNT")
+        acc_lbl.setObjectName("fieldLabel")
+        head_row.addWidget(acc_lbl)
         self.acct_combo = QComboBox()
         self.acct_combo.setMinimumWidth(140)
         self._fill_account_combo()
         self.acct_combo.currentTextChanged.connect(self.switch_profile)
         head_row.addWidget(self.acct_combo)
+        head_row.addSpacing(10)
         self.lbl_top_banner = QLabel("MULTI-PAIR AI TRADING PLATFORM")
-        self.lbl_top_banner.setStyleSheet("font-size: 15px; font-weight: bold; color: #38BDF8;")
+        self.lbl_top_banner.setObjectName("banner")
         self.lbl_top_banner.setMinimumWidth(10)
         head_row.addWidget(self.lbl_top_banner, stretch=1)
+        self.dot_engine = QLabel("●")
+        self.pulse = theme.Pulse(self.dot_engine, self)
+        head_row.addWidget(self.dot_engine)
         self.lbl_autopilot = QLabel("")
-        self.lbl_autopilot.setStyleSheet("color: #94A3B8; font-size: 11px;")
+        self.lbl_autopilot.setObjectName("status")
         self.lbl_autopilot.setMinimumWidth(10)
         self.lbl_autopilot.setWordWrap(True)
         self.lbl_autopilot.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         head_row.addWidget(self.lbl_autopilot, stretch=2)
-        right_layout.addLayout(head_row)
+        hl.addLayout(head_row)
 
         top_bar = QHBoxLayout()
+        top_bar.setSpacing(8)
 
         btn_accounts = QPushButton("Accounts")
         btn_accounts.clicked.connect(self.open_accounts)
         top_bar.addWidget(btn_accounts)
 
         btn_lab = QPushButton("EA Lab")
-        btn_lab.setStyleSheet("background-color: #0E7490; color: #FFFFFF;")
+        btn_lab.setObjectName("lab")
         btn_lab.clicked.connect(self.open_ea_lab)
         top_bar.addWidget(btn_lab)
 
@@ -184,29 +164,50 @@ class MultiPairAITradingMainWindow(QMainWindow):
         top_bar.addWidget(btn_wizard)
 
         btn_scan = QPushButton("AI Scan Now")
+        btn_scan.setObjectName("scan")
         btn_scan.setToolTip("Run one full cycle now: fresh candles -> AI scan -> publish fresh AUTHORIZED signals")
-        btn_scan.setStyleSheet("background-color: #10B981;")
         btn_scan.clicked.connect(self.run_live_ai_scan_pipeline)
         top_bar.addWidget(btn_scan)
 
         btn_publish = QPushButton("Publish Signals")
+        btn_publish.setObjectName("publish")
         btn_publish.setToolTip("Publish AUTHORIZED signals to this account's bridge (runs a fresh cycle)")
-        btn_publish.setStyleSheet("background-color: #F59E0B; color: #000000;")
         btn_publish.clicked.connect(self.publish_authorized_signals_to_mql5)
         top_bar.addWidget(btn_publish)
 
         self.btn_autopilot = QPushButton()
+        self.btn_autopilot.setObjectName("autopilot")
         self.btn_autopilot.clicked.connect(self.toggle_autopilot)
         top_bar.addWidget(self.btn_autopilot)
         top_bar.addStretch()
 
+        # Your daily trade limit for this account (AI, lab, copy and routed EA entries all count)
+        lim_lbl = QLabel("MAX TRADES / DAY")
+        lim_lbl.setObjectName("fieldLabel")
+        top_bar.addWidget(lim_lbl)
+        self.spin_trades = QSpinBox()
+        self.spin_trades.setRange(0, 500)
+        self.spin_trades.setSpecialValueText("No limit")
+        self.spin_trades.setToolTip("Most new trades this account may open per trading day (resets at midnight "
+                                    "Prague time, like FTMO's daily loss). 0 = no limit. Counts AI scan, lab, "
+                                    "COPY and routed EA entries.")
+        self.spin_trades.setMinimumWidth(96)
+        self.spin_trades.valueChanged.connect(self._on_trade_limit_changed)
+        top_bar.addWidget(self.spin_trades)
+        self.lbl_trades_used = QLabel("")
+        self.lbl_trades_used.setObjectName("limitUsed")
+        top_bar.addWidget(self.lbl_trades_used)
+        top_bar.addSpacing(8)
+
         if is_enabled("gui_kill_switch"):
             self.btn_kill = QPushButton()
+            self.btn_kill.setObjectName("kill")
             self.btn_kill.clicked.connect(self.toggle_kill_switch)
             top_bar.addWidget(self.btn_kill)
             self._refresh_kill_button()
 
-        right_layout.addLayout(top_bar)
+        hl.addLayout(top_bar)
+        right_layout.addWidget(hero)
 
         self.stack = QStackedWidget()
         right_layout.addWidget(self.stack)
@@ -220,8 +221,11 @@ class MultiPairAITradingMainWindow(QMainWindow):
             page = QWidget()
             p_layout = QVBoxLayout(page)
 
-            hdr = QLabel(f"<h2>{sec_title}</h2>")
-            hdr.setStyleSheet("color: #F8FAFC;")
+            kicker = QLabel(f"SECTION {idx + 1:02d}")
+            kicker.setObjectName("pageKicker")
+            p_layout.addWidget(kicker)
+            hdr = QLabel(sec_title.split(". ", 1)[-1])
+            hdr.setObjectName("pageTitle")
             p_layout.addWidget(hdr)
 
             if idx == 0:
@@ -242,16 +246,23 @@ class MultiPairAITradingMainWindow(QMainWindow):
                 ]
                 for c_idx, (k, title_txt) in enumerate(card_keys):
                     frame = QFrame()
-                    frame.setStyleSheet("background-color: #1E293B; border: 1px solid #334155; border-radius: 6px; padding: 8px;")
+                    frame.setObjectName("card")
+                    theme.depth(frame, 2)
                     fl = QVBoxLayout(frame)
-                    t_lbl = QLabel(title_txt)
-                    t_lbl.setStyleSheet("color: #94A3B8; font-size: 11px;")
+                    fl.setContentsMargins(14, 10, 14, 12)
+                    fl.setSpacing(4)
+                    t_lbl = QLabel(title_txt.upper())
+                    t_lbl.setObjectName("cardTitle")
                     v_lbl = QLabel("--")
-                    v_lbl.setStyleSheet("color: #38BDF8; font-size: 15px; font-weight: bold;")
+                    v_lbl.setObjectName("cardValue")
+                    v_lbl.setMinimumWidth(10)
+                    if k in ("broker", "account", "ai_status", "pairs"):
+                        v_lbl.setProperty("accent", "true")
                     fl.addWidget(t_lbl)
                     fl.addWidget(v_lbl)
                     self.card_labels[k] = v_lbl
                     self.overview_grid.addWidget(frame, c_idx // 5, c_idx % 5)
+                self.overview_grid.setSpacing(12)
                 p_layout.addLayout(self.overview_grid)
 
             if idx == 12:
@@ -281,9 +292,10 @@ class MultiPairAITradingMainWindow(QMainWindow):
             self.pages.append(page)
 
         self.nav_list.currentRowChanged.connect(self.stack.setCurrentIndex)
+        self.nav_list.currentRowChanged.connect(lambda i: theme.fade_in(self.stack.widget(i)))
         self.nav_list.setCurrentRow(0)
 
-        main_layout.addWidget(self.nav_list)
+        main_layout.addWidget(sidebar)
         main_layout.addWidget(right_container, stretch=1)
 
     # ------------------------------------------------------------------ accounts (one window, many engines)
@@ -376,15 +388,45 @@ class MultiPairAITradingMainWindow(QMainWindow):
         eng = "engine OK" if running else "engine starting..."
         if stat.get("cycle_running"):
             eng = "scanning..."
+        self.pulse.set_state("busy" if stat.get("cycle_running") else "running" if running else "stopped")
+        self._refresh_trade_limit()
         if self.ap_state.enabled:
             self.btn_autopilot.setText("Autopilot ON (Stop)")
-            self.btn_autopilot.setStyleSheet("background-color: #7C3AED; color: #FFFFFF;")
+            theme.set_prop(self.btn_autopilot, "state", "on")
             nxt = datetime.fromtimestamp(autopilot.next_cycle_epoch(datetime.now(timezone.utc).timestamp())).strftime("%H:%M:%S")
             self.lbl_autopilot.setText(f"{eng} | next {nxt} | last {last_txt}")
         else:
             self.btn_autopilot.setText("Start Autopilot")
-            self.btn_autopilot.setStyleSheet("background-color: #4B5563; color: #FFFFFF;")
+            theme.set_prop(self.btn_autopilot, "state", "off")
             self.lbl_autopilot.setText(f"{eng} | last {last_txt}")
+
+    def _set_live_card(self, key: str, text: str, value: float) -> None:
+        """4D: a value that moved flashes green / red for a moment (not on an account switch)."""
+        lbl = self.card_labels[key]
+        prev = getattr(self, "_card_prev", {}).get((profiles.active_profile(), key))
+        lbl.setText(text)
+        if prev is not None and abs(value - prev) > 1e-9:
+            theme.flash(lbl, "up" if value > prev else "down")
+        self.__dict__.setdefault("_card_prev", {})[(profiles.active_profile(), key)] = value
+
+    def _refresh_trade_limit(self) -> None:
+        from execution import trade_limit
+        lim = int(self.ap_state.max_trades_per_day or 0)
+        if not self.spin_trades.hasFocus() and self.spin_trades.value() != lim:
+            self.spin_trades.blockSignals(True)
+            self.spin_trades.setValue(lim)
+            self.spin_trades.blockSignals(False)
+        used = trade_limit.used_today()
+        self.lbl_trades_used.setText(f"today {used} / {lim if lim else 'no limit'}")
+        theme.set_prop(self.lbl_trades_used, "state",
+                       "full" if lim and used >= lim else "near" if lim and used >= 0.8 * lim else "")
+
+    def _on_trade_limit_changed(self, value: int) -> None:
+        # Saved in this account's config/autopilot.json; its engine reads it before every publish
+        self.ap_state = autopilot.AutopilotState.load()
+        self.ap_state.max_trades_per_day = int(value)
+        self.ap_state.save()
+        self._refresh_trade_limit()
 
     def toggle_autopilot(self) -> None:
         self.ap_state = autopilot.AutopilotState.load()
@@ -417,10 +459,10 @@ class MultiPairAITradingMainWindow(QMainWindow):
         st = kill_switch.status(self.bridge.bridge_dir)
         if st.get("block_entries"):
             self.btn_kill.setText("KILL ON (Release)")
-            self.btn_kill.setStyleSheet("background-color: #DC2626; color: #FFFFFF;")
+            theme.set_prop(self.btn_kill, "state", "on")
         else:
             self.btn_kill.setText("Kill Switch")
-            self.btn_kill.setStyleSheet("background-color: #7F1D1D; color: #FFFFFF;")
+            theme.set_prop(self.btn_kill, "state", "off")
 
     def toggle_kill_switch(self) -> None:
         """Phase 3.5: block new entries (optionally flatten) via KILL_SWITCH.json, honoured by EA v9.70+."""
@@ -460,6 +502,14 @@ class MultiPairAITradingMainWindow(QMainWindow):
             for c_idx, val in enumerate(r_data):
                 item = QTableWidgetItem(str(val))
                 item.setFlags(item.flags() ^ Qt.ItemIsEditable)
+                txt = str(val).strip()
+                # Bullish / bearish stay unmistakable: green and red, never gold
+                if txt in ("BUY", "LONG") or re.match(r"^\+\$?\d", txt):
+                    item.setForeground(QColor(theme.PROFIT))
+                elif txt in ("SELL", "SHORT") or re.match(r"^-\$?\d", txt):
+                    item.setForeground(QColor(theme.LOSS))
+                elif txt.startswith("REJECT"):
+                    item.setForeground(QColor(theme.MUTED))
                 tbl.setItem(r_idx, c_idx, item)
 
     def _attached_ea_view(self, attached: List[Dict[str, Any]], acct: Dict[str, Any]):
@@ -558,9 +608,10 @@ class MultiPairAITradingMainWindow(QMainWindow):
             flt = eq - bal
             self.card_labels["broker"].setText(str(acct.get("company", "FTMO Global Markets")))
             self.card_labels["account"].setText(f"{acct.get('login', '--')} ({'DEMO' if acct.get('is_demo', True) else 'LIVE'})")
-            self.card_labels["balance"].setText(f"${bal:,.2f}")
-            self.card_labels["equity"].setText(f"${eq:,.2f}")
-            self.card_labels["floating"].setText(f"${flt:+,.2f}")
+            self._set_live_card("balance", f"${bal:,.2f}", bal)
+            self._set_live_card("equity", f"${eq:,.2f}", eq)
+            self._set_live_card("floating", f"${flt:+,.2f}", flt)
+            theme.set_prop(self.card_labels["floating"], "sign", "up" if flt > 0 else "down" if flt < 0 else "")
             self.card_labels["margin"].setText(f"${acct.get('margin', 0.0):,.0f} / ${acct.get('margin_free', 0.0):,.0f}")
             self.card_labels["daily_dd"].setText(f"{ftmo_st.get('daily_loss_pct', 0.0):.2f}% / {ftmo_st.get('internal_daily_stop_pct', 3.8):.1f}%")
             self.card_labels["max_dd"].setText(f"{ftmo_st.get('overall_loss_pct', 0.0):.2f}% / {ftmo_st.get('internal_max_stop_pct', 8.0):.1f}%")

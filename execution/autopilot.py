@@ -49,13 +49,15 @@ class AutopilotState:
     enabled: bool = False
     execution_mode: str = "SHADOW_VALIDATION_ONLY"
     max_signals_per_cycle: int = 3
+    max_trades_per_day: int = 0          # your limit for this account; 0 = no limit (execution/trade_limit.py)
 
     @classmethod
     def load(cls, path: str = STATE_FILE) -> "AutopilotState":
         try:
             with open(path, "r", encoding="utf-8-sig") as f:
                 raw = json.load(f)
-            return cls(**{k: raw[k] for k in ("enabled", "execution_mode", "max_signals_per_cycle") if k in raw})
+            return cls(**{k: raw[k] for k in ("enabled", "execution_mode", "max_signals_per_cycle",
+                                                "max_trades_per_day") if k in raw})
         except (OSError, ValueError, TypeError):
             return cls()
 
@@ -247,11 +249,17 @@ def publish_signals(bridge, sigs: List[Dict[str, Any]], data: Optional[Dict[str,
         SIZING_NOTES[:] = notes
         if cb == "FLATTEN":
             kill_switch.engage("circuit breaker: daily room almost used", flatten=True, bridge_dir=bridge.bridge_dir)
+    from execution import trade_limit
+    room = trade_limit.allow(len(sigs))
+    if room < len(sigs):
+        SIZING_NOTES.append(f"daily trade limit {trade_limit.limit()} reached: {len(sigs) - room} signal(s) not sent")
+        sigs = sigs[:room]
     ids = []
     for sig in sigs:
         res = bridge.publish_validated_signal(**sig)
         if res.get("published"):
             ids.append(res["signal_id"])
+    trade_limit.record(len(ids))
     return ids
 
 

@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List
 
 from PySide6.QtCore import QThread, Signal
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
     QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QTextEdit, QVBoxLayout, QWidget,
@@ -41,8 +42,22 @@ def _table(headers: List[str], rows: List[List[Any]]) -> QTableWidget:
     t.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
     for i, r in enumerate(rows):
         for j, v in enumerate(r):
-            t.setItem(i, j, QTableWidgetItem(str(v)))
+            item = QTableWidgetItem(str(v))
+            txt = str(v).strip()
+            if txt in ("BUY", "EDGE") or "SHADOW_PASS" in txt or (txt[:1] == "+" and txt[1:2].isdigit()):
+                item.setForeground(QColor("#3DBE84"))
+            elif txt in ("SELL",) or txt.startswith("LOSING") or (txt[:1] == "-" and txt[1:2].isdigit()):
+                item.setForeground(QColor("#E0524D"))
+            t.setItem(i, j, item)
     return t
+
+
+def _note(text: str) -> QLabel:
+    """Explanation text that wraps (a long unwrapped label would widen the whole window)."""
+    lbl = QLabel(text)
+    lbl.setWordWrap(True)
+    lbl.setStyleSheet("color: #A8A39A;")
+    return lbl
 
 
 def _fmt(x: Any, nd: int = 3) -> str:
@@ -232,7 +247,7 @@ class EALabDialog(QDialog):
         from execution.ea_guard import MODES
         w = QWidget()
         lay = QVBoxLayout(w)
-        lay.addWidget(QLabel(
+        lay.addWidget(_note(
             "Choose what the platform does with each EA's NEW trades (checked every 2 s, no AI EA needed):\n"
             "GUARD = close / reduce trades that fail the filters (news, avoid cells, losing EA, risk, circuit breaker, "
             "kill switch) on the same account.  COPY = leave the source alone; copy approved trades to the 'Copy to' "
@@ -245,7 +260,13 @@ class EALabDialog(QDialog):
         for i, e in enumerate(eas):
             cur = get_filter(e["login"], e["magic"])
             for j, v in enumerate((e["ea_name"], e["login"], e["magic"], e["all"].get("trades", 0), e["all"].get("verdict", ""))):
-                t.setItem(i, j, QTableWidgetItem(str(v)))
+                item = QTableWidgetItem(str(v))
+            txt = str(v).strip()
+            if txt in ("BUY", "EDGE") or "SHADOW_PASS" in txt or (txt[:1] == "+" and txt[1:2].isdigit()):
+                item.setForeground(QColor("#3DBE84"))
+            elif txt in ("SELL",) or txt.startswith("LOSING") or (txt[:1] == "-" and txt[1:2].isdigit()):
+                item.setForeground(QColor("#E0524D"))
+            t.setItem(i, j, item)
             mode = QComboBox()
             mode.addItems(list(MODES))
             mode.setCurrentText(cur.get("mode", "OFF"))
@@ -278,7 +299,7 @@ class EALabDialog(QDialog):
         from execution.ea_shadow_tester import BT_REPORT
         w = QWidget()
         lay = QVBoxLayout(w)
-        lay.addWidget(QLabel(
+        lay.addWidget(_note(
             "Upload your EA (.mq5 or .ex5). It does NOT need to be attached in any MT5: the platform backtests it on "
             "each account's own broker data (FTMO, Exness, ...) in a separate tester copy of that account's terminal "
             "(the live terminal keeps trading). Every trade goes into shadow validation: per strategy the same "
@@ -288,7 +309,7 @@ class EALabDialog(QDialog):
             "your EA runs in a signal terminal with AutoTrading off and the AI bridge EA executes its entries."))
         row = QHBoxLayout()
         add = QPushButton("Upload my EA (tests on all accounts)...")
-        add.setStyleSheet("background-color: #0E7490; color: #FFFFFF;")
+        add.setObjectName("primary")
         add.clicked.connect(self._add_ea)
         row.addWidget(add)
         again = QPushButton("Re-test selected EA")
